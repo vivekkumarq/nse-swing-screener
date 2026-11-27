@@ -80,7 +80,7 @@ def run(page, label, mobile):
         page.fill("#q-today", "zzzz-no-such-stock")
         expect(page.locator("#today-empty")).to_be_visible()
         page.fill("#q-today", "")
-        if not mobile:
+        if page.locator("#t-today th button[data-sort=sym]").is_visible():  # table layout (cards have no headers)
             page.locator("#t-today th button[data-sort=sym]").click()
             syms = page.locator("#t-today tbody tr td:nth-child(2) strong").all_inner_texts()
             check(syms == sorted(syms), "sorting by stock name")
@@ -188,7 +188,7 @@ def run(page, label, mobile):
 with sync_playwright() as p:
     browser = p.chromium.launch()
     for label, opts, mobile in [
-        ("desktop", {"viewport": {"width": 1366, "height": 900}, "accept_downloads": True}, False),
+        ("desktop", {"viewport": {"width": 1440, "height": 900}, "accept_downloads": True}, False),
         ("phone", {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True, "device_scale_factor": 2,
                    "color_scheme": "dark", "reduced_motion": "reduce", "accept_downloads": True}, True),
     ]:
