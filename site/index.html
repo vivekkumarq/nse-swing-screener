@@ -1,97 +1,350 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-loading>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NSE Swing Screener</title>
-<meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, with per-stock backtests, Monte Carlo odds and a public track record.">
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=1">
+<title>NSE Swing Screener · Nifty 500 setups, backtests and Monte Carlo odds</title>
+<meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, each with a 5-year backtest, 10,000-path Monte Carlo odds and a public track record.">
+<meta name="theme-color" content="#f5f6f8">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+  // Apply saved display settings before first paint, so there is no flash of the wrong theme or size.
+  (function () {
+    var p = {};
+    try { p = JSON.parse(localStorage.getItem('prefs')) || {}; } catch (e) {}
+    var t = p.theme || 'system', d = document.documentElement;
+    if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    d.dataset.theme = t;
+    d.dataset.updown = p.updown || 'gr';
+    d.dataset.density = p.density || 'comfortable';
+    d.style.fontSize = (p.text || 100) + '%';
+  })();
+</script>
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
-<header>
-  <h1>NSE Swing Screener</h1>
-  <p class="sub" id="updated">Loading the latest scan…</p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-star-on" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+  <symbol id="i-theme" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></g></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></g></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></g></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap bar">
+    <a class="brand" href="#today" aria-label="NSE Swing Screener, today's setups">
+      <img src="icon.svg" alt="" width="28" height="28">
+      <span>NSE Swing Screener</span>
+    </a>
+    <div class="status" id="status" aria-live="polite"><span class="chip">Loading the latest scan…</span></div>
+    <div class="actions">
+      <button class="icon-btn" id="btn-keys" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="ic"><use href="#i-keys"/></svg></button>
+      <button class="icon-btn" id="btn-theme" type="button" title="Next theme (T)" aria-label="Switch to the next theme"><svg class="ic"><use href="#i-theme"/></svg></button>
+      <button class="icon-btn" id="btn-settings" type="button" title="Display settings (S)" aria-label="Display settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+    </div>
+  </div>
+  <nav class="wrap tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-today" aria-controls="today" aria-selected="true" data-tab="today">Today's setups <span class="count" id="count-today"></span></button>
+    <button role="tab" id="tab-market" aria-controls="market" aria-selected="false" tabindex="-1" data-tab="market">Market</button>
+    <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" tabindex="-1" data-tab="check">Check a trade</button>
+    <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track">Track record</button>
+  </nav>
 </header>
 
-<p class="notice" role="note"><strong>Educational screener, not investment advice.</strong> Not SEBI-registered. The levels shown are outputs of fixed rules, not calls to trade. Past results do not guarantee future returns.</p>
+<div class="wrap">
+  <p class="notice" role="note"><strong>Educational screener, not investment advice.</strong> Not SEBI-registered. Levels are outputs of fixed rules, not calls to trade. Past results do not guarantee future returns.</p>
+</div>
 
-<nav class="tabs" role="tablist" aria-label="Sections">
-  <button role="tab" id="tab-today" aria-controls="today" aria-selected="true" data-tab="today">Today's setups</button>
-  <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" data-tab="check">Check a trade</button>
-  <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" data-tab="track">Track record</button>
-</nav>
+<main id="main" class="wrap">
+  <p id="load-error" class="empty" hidden></p>
 
-<main>
+  <!-- Today's setups -->
   <section id="today" role="tabpanel" aria-labelledby="tab-today">
-    <p id="regime" class="regime"></p>
-    <div class="scroll">
-      <table>
+    <div class="kpis" id="today-kpis"></div>
+    <div class="toolbar">
+      <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-today" type="search" placeholder="Search stock or sector  ( / )" aria-label="Search setups" autocomplete="off"></label>
+      <div class="seg" role="group" aria-label="Setup type" id="f-setup">
+        <button type="button" aria-pressed="true" data-v="">All</button>
+        <button type="button" aria-pressed="false" data-v="Trend pullback">Pullbacks</button>
+        <button type="button" aria-pressed="false" data-v="Breakout">Breakouts</button>
+      </div>
+      <select id="f-sector" aria-label="Sector"><option value="">All sectors</option></select>
+      <label class="check"><input type="checkbox" id="f-thin"> Hide thin evidence</label>
+      <label class="check"><input type="checkbox" id="f-watch-today"> Watchlist only</label>
+      <button class="btn" id="btn-csv" type="button"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table class="data cards" id="t-today">
         <thead><tr>
-          <th><button data-sort="sym">Stock</button></th>
+          <th class="star-col"><span class="sr">Watch</span></th>
+          <th><button type="button" data-sort="sym">Stock</button></th>
           <th>Setup</th>
+          <th class="hide-sm">60 days</th>
           <th class="n">Ref. entry</th>
           <th class="n">Invalidation</th>
           <th class="n">ATR target</th>
-          <th class="n"><button data-sort="pTarget">Target first (MC)</button></th>
-          <th class="n"><button data-sort="expR" aria-sort="descending">Expected (MC)</button></th>
-          <th class="n"><button data-sort="win">Backtest win (n)</button></th>
-          <th class="n"><button data-sort="avgR">Backtest avg</button></th>
+          <th><button type="button" data-sort="pTarget" title="Share of 10,000 simulated paths that reach the target before the invalidation">Target first (sim)</button></th>
+          <th class="n"><button type="button" data-sort="expR" title="Average result of the 10,000 simulated paths, after costs">Expected</button></th>
+          <th class="n"><button type="button" data-sort="avgR" title="Past trades of this setup on this stock: average result and share that ended positive">Backtest</button></th>
         </tr></thead>
-        <tbody id="today-body"></tbody>
+        <tbody></tbody>
       </table>
     </div>
-    <p id="today-empty" class="muted" hidden></p>
-    <div id="detail" class="panel" hidden>
-      <h2 id="detail-title"></h2>
-      <div id="detail-chart" class="chart"></div>
-      <p id="detail-text"></p>
-      <button id="detail-check" class="primary">Size this in Check a trade</button>
+    <p id="today-empty" class="empty" hidden></p>
+
+    <article id="detail" class="card detail" hidden aria-labelledby="d-title">
+      <header class="detail-head">
+        <div>
+          <h2 id="d-title"></h2>
+          <p class="muted" id="d-sub"></p>
+        </div>
+        <div class="detail-actions">
+          <button class="btn" id="d-star" type="button"></button>
+          <button class="btn" id="d-link" type="button"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg> Copy link</button>
+          <button class="btn primary" id="d-check" type="button"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Simulate &amp; size</button>
+          <button class="icon-btn" id="d-close" type="button" aria-label="Close details" title="Close (Esc)"><svg class="ic"><use href="#i-x"/></svg></button>
+        </div>
+      </header>
+      <div class="detail-grid">
+        <div class="detail-main">
+          <div class="levels" id="d-levels"></div>
+          <div class="overlays" id="d-overlays" role="group" aria-label="Chart overlays"></div>
+          <div class="chart" id="d-chart"></div>
+        </div>
+        <aside class="detail-side">
+          <h3>Why it matched</h3>
+          <ul class="checks" id="d-why"></ul>
+          <h3>Simulated odds</h3>
+          <div id="d-odds"></div>
+          <h3>Backtest on this stock</h3>
+          <div id="d-bt"></div>
+        </aside>
+      </div>
+    </article>
+  </section>
+
+  <!-- Market -->
+  <section id="market" role="tabpanel" aria-labelledby="tab-market" hidden>
+    <div class="kpis" id="m-kpis"></div>
+    <div class="section-head">
+      <div>
+        <h2>Sectors</h2>
+        <p class="muted small">Average return of the Nifty 500 stocks in each sector. Click a sector to list its stocks.</p>
+      </div>
+      <div class="seg" role="group" aria-label="Period" id="m-period">
+        <button type="button" data-v="d1">1D</button><button type="button" data-v="w1">1W</button><button type="button" data-v="m1">1M</button><button type="button" data-v="y1">1Y</button>
+      </div>
     </div>
+    <div class="heatmap" id="m-heat"></div>
+    <div class="scale" id="m-scale" aria-hidden="true"></div>
+    <div class="movers">
+      <div class="card"><h3>Top gainers <span class="muted" id="m-up-p"></span></h3><ol class="mover-list" id="m-up"></ol></div>
+      <div class="card"><h3>Top losers <span class="muted" id="m-down-p"></span></h3><ol class="mover-list" id="m-down"></ol></div>
+    </div>
+    <div class="section-head">
+      <h2 id="m-title">All stocks</h2>
+      <div class="toolbar tight">
+        <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-market" type="search" placeholder="Search stock" aria-label="Search stocks" autocomplete="off"></label>
+        <label class="check"><input type="checkbox" id="f-watch-market"> Watchlist only</label>
+        <button class="btn" id="m-clear" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> Clear sector</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data cards" id="t-market">
+        <thead><tr>
+          <th class="star-col"><span class="sr">Watch</span></th>
+          <th><button type="button" data-sort="sym">Stock</button></th>
+          <th class="n"><button type="button" data-sort="close">Close</button></th>
+          <th class="n"><button type="button" data-sort="d1">1D</button></th>
+          <th class="n"><button type="button" data-sort="w1">1W</button></th>
+          <th class="n"><button type="button" data-sort="m1">1M</button></th>
+          <th class="n"><button type="button" data-sort="y1">1Y</button></th>
+          <th class="n"><button type="button" data-sort="rsi">RSI</button></th>
+          <th>Above EMA</th>
+          <th class="n hide-sm"><button type="button" data-sort="turnoverCr">Turnover</button></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="more"><button class="btn" id="m-more" type="button"></button></p>
   </section>
 
+  <!-- Check a trade -->
   <section id="check" role="tabpanel" aria-labelledby="tab-check" hidden>
-    <p class="muted">Pick any Nifty 500 stock and your own levels. The page replays 10,000 random 20-day paths built from that stock's last year of daily bars and counts how often each level is hit first.</p>
-    <form id="check-form" class="grid">
-      <label>Stock<input id="c-sym" list="stocks" autocomplete="off" placeholder="e.g. RELIANCE" required></label>
-      <label>Entry (₹)<input id="c-entry" type="number" step="any" min="0" required></label>
-      <label>Invalidation (₹)<input id="c-stop" type="number" step="any" min="0" required></label>
-      <label>Target (₹)<input id="c-target" type="number" step="any" min="0" required></label>
-      <label>Capital (₹)<input id="c-capital" type="number" step="any" min="0" value="100000"></label>
-      <label>Risk per trade (%)<input id="c-risk" type="number" step="any" min="0" max="100" value="1"></label>
-      <button class="primary" type="submit">Run 10,000 simulations</button>
-    </form>
+    <div class="check-grid">
+      <form id="check-form" class="card form" novalidate>
+        <h2>Your trade</h2>
+        <p class="muted small">Pick any Nifty 500 stock and your own levels. The page replays 10,000 random 20-day futures built from the stock's last year of daily bars.</p>
+        <label>Stock<input id="c-sym" list="stocks" autocomplete="off" placeholder="e.g. RELIANCE" spellcheck="false"></label>
+        <div class="row3">
+          <label>Entry ₹<input id="c-entry" type="number" step="any" min="0" inputmode="decimal"></label>
+          <label>Invalidation ₹<input id="c-stop" type="number" step="any" min="0" inputmode="decimal"></label>
+          <label>Target ₹<input id="c-target" type="number" step="any" min="0" inputmode="decimal"></label>
+        </div>
+        <p class="hint" id="c-pct"></p>
+        <div class="row2">
+          <label>Capital ₹<input id="c-capital" type="number" step="any" min="0" inputmode="decimal" value="100000"></label>
+          <label>Risk per trade %<input id="c-risk" type="number" step="any" min="0" max="100" inputmode="decimal" value="1"></label>
+        </div>
+        <button class="btn primary block" type="submit"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Run 10,000 simulations</button>
+        <p id="check-msg" class="hint" role="status"></p>
+      </form>
+      <div class="check-out">
+        <div id="check-intro" class="card intro">
+          <h2>Test a trade 10,000 times</h2>
+          <p class="muted">Type a stock name on the left, or open a setup from <a href="#today">Today's setups</a> and press <b>Simulate &amp; size</b>. You will see how often the target is reached before the invalidation, the spread of likely prices, the distribution of results, and how many shares fit your risk.</p>
+          <div class="chips" id="check-suggest"></div>
+        </div>
+        <div id="check-result" hidden>
+          <div class="kpis" id="c-kpis"></div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Where the price could go in the next <span class="days"></span> days</h3>
+              <button class="btn small" id="c-link" type="button"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg> Copy link</button>
+            </div>
+            <p class="muted small">Shaded bands hold the middle 50% and 80% of all 10,000 paths if held regardless of the levels. Thin lines are 30 sample paths, stopped where they hit a level.</p>
+            <div class="svgchart" id="c-fan"></div>
+          </div>
+          <div class="card">
+            <h3>Distribution of results</h3>
+            <p class="muted small">Result of each simulated path in R, where 1R is the distance from entry to invalidation, after costs.</p>
+            <div class="svgchart" id="c-hist"></div>
+          </div>
+          <div class="card">
+            <h3>Price history</h3>
+            <div class="chart" id="c-chart"></div>
+          </div>
+        </div>
+      </div>
+    </div>
     <datalist id="stocks"></datalist>
-    <p id="check-msg" class="muted" role="status"></p>
-    <div id="check-result" class="tiles" hidden></div>
-    <div id="check-chart" class="chart" hidden></div>
   </section>
 
+  <!-- Track record -->
   <section id="track" role="tabpanel" aria-labelledby="tab-track" hidden>
     <p class="muted">Every match the site has shown, graded on the bars that came after it: target first, invalidation first, or a time exit after 20 trading days. Nothing is removed.</p>
-    <div id="track-tiles" class="tiles"></div>
-    <div id="track-chart" class="chart" hidden></div>
-    <p id="track-empty" class="muted" hidden></p>
-    <div class="scroll">
-      <table>
+    <div class="kpis" id="t-kpis"></div>
+    <div class="card" id="t-equity-card" hidden>
+      <h3>Cumulative result, in R</h3>
+      <div class="chart short" id="t-equity"></div>
+    </div>
+    <div class="card" id="t-setups-card" hidden>
+      <h3>By setup</h3>
+      <div class="table-wrap flat"><table class="data" id="t-setups"><thead><tr><th>Setup</th><th class="n">Closed</th><th class="n">Positive</th><th class="n">Average</th><th class="n">Total</th><th class="n">Open</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="section-head">
+      <h2>All matches</h2>
+      <div class="seg" role="group" aria-label="Outcome" id="f-outcome">
+        <button type="button" aria-pressed="true" data-v="">All</button>
+        <button type="button" aria-pressed="false" data-v="open">Open</button>
+        <button type="button" aria-pressed="false" data-v="target">Target</button>
+        <button type="button" aria-pressed="false" data-v="stop">Invalidated</button>
+        <button type="button" aria-pressed="false" data-v="time">Time exit</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="data cards" id="t-track">
         <thead><tr><th>Date</th><th>Stock</th><th>Setup</th><th class="n">Entry</th><th class="n">Invalidation</th><th class="n">Target</th><th>Outcome</th><th class="n">Result</th><th>Closed</th></tr></thead>
-        <tbody id="track-body"></tbody>
+        <tbody></tbody>
       </table>
     </div>
+    <p id="track-empty" class="empty" hidden></p>
   </section>
 
-  <details class="how">
+  <details class="card how">
     <summary>How the screener works</summary>
     <div id="how"></div>
   </details>
 </main>
 
-<footer>
-  <p>Educational screener, not investment advice. Not SEBI-registered. Do your own research before you trade.</p>
-  <p>Daily bars from Yahoo Finance. Updated after market close on trading days.</p>
+<footer class="wrap foot">
+  <p><strong>Educational screener, not investment advice.</strong> Not SEBI-registered. Do your own research before you trade.</p>
+  <p>Daily bars from Yahoo Finance, scanned after the NSE close on trading days. <a href="https://github.com/vivekkumarq/nse-swing-screener">Source code</a></p>
 </footer>
 
+<dialog id="settings" aria-labelledby="set-title">
+  <form method="dialog" class="dialog-body">
+    <header class="dialog-head">
+      <h2 id="set-title">Display settings</h2>
+      <button class="icon-btn" value="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </header>
+    <fieldset>
+      <legend>Theme</legend>
+      <div class="themes" id="set-theme">
+        <label class="theme-opt"><input type="radio" name="theme" value="system"><span class="swatch sw-system"></span>System</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="light"><span class="swatch sw-light"></span>Light</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="dark"><span class="swatch sw-dark"></span>Dark</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="midnight"><span class="swatch sw-midnight"></span>Midnight</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="paper"><span class="swatch sw-paper"></span>Paper</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="contrast"><span class="swatch sw-contrast"></span>High contrast</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Text size</legend>
+      <div class="size-row">
+        <button type="button" class="btn" data-size="-10" aria-label="Smaller text">A−</button>
+        <input type="range" id="set-size" min="80" max="140" step="10" aria-label="Text size">
+        <button type="button" class="btn big-a" data-size="10" aria-label="Larger text">A+</button>
+        <output id="set-size-out" for="set-size"></output>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Density</legend>
+      <div class="radio-row">
+        <label><input type="radio" name="density" value="comfortable"> Comfortable</label>
+        <label><input type="radio" name="density" value="compact"> Compact</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Up and down colours</legend>
+      <div class="radio-row">
+        <label><input type="radio" name="updown" value="gr"> <span class="pair pair-gr" aria-hidden="true"></span> Green and red</label>
+        <label><input type="radio" name="updown" value="cb"> <span class="pair pair-cb" aria-hidden="true"></span> Blue and orange <span class="muted">(colour-blind friendly)</span></label>
+      </div>
+    </fieldset>
+    <footer class="dialog-foot">
+      <button type="button" class="btn" id="set-reset">Reset display settings</button>
+      <button class="btn primary" value="close">Done</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="keys" aria-labelledby="keys-title">
+  <form method="dialog" class="dialog-body">
+    <header class="dialog-head">
+      <h2 id="keys-title">Keyboard shortcuts</h2>
+      <button class="icon-btn" value="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
+    </header>
+    <dl class="keys">
+      <dt><kbd>1</kbd> – <kbd>4</kbd></dt><dd>Switch tabs</dd>
+      <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next / previous setup</dd>
+      <dt><kbd>W</kbd></dt><dd>Add or remove the open setup from your watchlist</dd>
+      <dt><kbd>/</kbd></dt><dd>Search</dd>
+      <dt><kbd>T</kbd></dt><dd>Next theme</dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Larger, smaller, default text</dd>
+      <dt><kbd>S</kbd></dt><dd>Display settings</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close the open panel</dd>
+      <dt><kbd>?</kbd></dt><dd>This list</dd>
+    </dl>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+
 <script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
-<script src="app.js?v=1"></script>
+<script src="sim.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

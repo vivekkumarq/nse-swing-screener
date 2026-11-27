@@ -42,7 +42,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python test_scan.py && python scan.py
+      - run: python test_scan.py && node test_sim.js && python scan.py
       - name: Commit the day's matches
         run: |
           git config user.name "vivekkumarq"

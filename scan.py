@@ -47,16 +47,32 @@ def indicators(df):
     )
 
 
-SETUPS = {
-    "Trend pullback": lambda x: (x.Close > x.ema200) & (x.ema20 > x.ema50) & (x.rsi.shift() < 40) & (x.rsi >= 40),
-    "Breakout": lambda x: (x.Close > x.High.rolling(55).max().shift()) & (x.Volume > 1.5 * x.Volume.rolling(20).mean().shift()),
-}
+def setups(x):
+    """Each setup as its rules: (rule text, boolean Series over all bars, value text at the last bar).
+    A bar matches a setup when every rule holds; the value texts become the site's "why it matched" list."""
+    r, p = x.iloc[-1], x.iloc[-2]
+    hi55 = x.High.rolling(55).max().shift()
+    vol20 = x.Volume.rolling(20).mean().shift()
+    liquid = ("Average daily turnover above ₹10 crore", x.turnover >= MIN_TURNOVER, f"₹{r.turnover / 1e7:,.0f} cr")
+    return {
+        "Trend pullback": [
+            ("Close above the 200-day EMA", x.Close > x.ema200, f"{r.Close:,.2f} vs {r.ema200:,.2f}"),
+            ("20-day EMA above the 50-day EMA", x.ema20 > x.ema50, f"{r.ema20:,.2f} vs {r.ema50:,.2f}"),
+            ("RSI(14) crossed back above 40", (x.rsi.shift() < 40) & (x.rsi >= 40), f"{p.rsi:.1f} → {r.rsi:.1f}"),
+            liquid,
+        ],
+        "Breakout": [
+            ("Close above the previous 55-day high", x.Close > hi55, f"{r.Close:,.2f} vs {hi55.iloc[-1]:,.2f}"),
+            ("Volume above 1.5× its 20-day average", x.Volume > 1.5 * vol20, f"{r.Volume / vol20.iloc[-1]:.1f}×"),
+            liquid,
+        ],
+    }
 
 
-def signals(x, rule):
-    sig = rule(x) & (x.turnover >= MIN_TURNOVER)
-    sig.iloc[:WARMUP] = False
-    return sig.to_numpy()
+def signals(rules):
+    sig = np.logical_and.reduce([s.to_numpy() for _, s, _ in rules])
+    sig[:WARMUP] = False
+    return sig
 
 
 def levels(close, atr):
@@ -84,18 +100,18 @@ def exit_outcome(entry, stop, target, O, H, L, C):
 def backtest(x, sig):
     """Every past, non-overlapping occurrence of a setup on this stock with a full MAX_DAYS window."""
     O, H, L, C, A = (x[k].to_numpy() for k in OHLC + ["atr"])
-    rs, free = [], 0
+    trades, free = [], 0
     for i in np.flatnonzero(sig[: len(x) - MAX_DAYS]):
         if i < free:
             continue
         w = slice(i + 1, i + 1 + MAX_DAYS)
-        r, _, held = exit_outcome(*levels(C[i], A[i]), O[w], H[w], L[w], C[w])
-        rs.append(r[0])
+        r, out, held = exit_outcome(*levels(C[i], A[i]), O[w], H[w], L[w], C[w])
+        trades.append([str(x.index[i].date()), round(float(r[0]), 2), str(out[0]), int(held[0])])
         free = i + 1 + held[0]
-    rs = np.array(rs)
+    rs = np.array([t[1] for t in trades])
     if not len(rs):
-        return {"n": 0, "win": None, "avgR": None}
-    return {"n": len(rs), "win": round(float((rs > 0).mean()), 3), "avgR": round(float(rs.mean()), 2)}
+        return {"n": 0, "win": None, "avgR": None, "trades": []}
+    return {"n": len(rs), "win": round(float((rs > 0).mean()), 3), "avgR": round(float(rs.mean()), 2), "trades": trades[::-1]}
 
 
 def monte_carlo(bars, entry, stop, target, n=N_PATHS, seed=0):
@@ -109,6 +125,22 @@ def monte_carlo(bars, entry, stop, target, n=N_PATHS, seed=0):
     r, out, _ = exit_outcome(entry, stop, target, *(prev * pick[:, :, k] for k in range(4)))
     share = lambda o: round(float((out == o).mean()), 3)
     return {"pTarget": share("target"), "pStop": share("stop"), "pTime": share("time"), "expR": round(float(r.mean()), 2)}
+
+
+def change(close, n):
+    return round(float(close.iloc[-1] / close.iloc[-1 - n] - 1), 4) if len(close) > n else None
+
+
+def stock_summary(x, sym, name, industry):
+    """One row of the Market tab: returns over 1 day/week/month/year, trend and 52-week extremes."""
+    r, year = x.iloc[-1], x.iloc[-250:]
+    return {
+        "sym": sym, "name": name, "industry": industry, "close": round(float(r.Close), 2),
+        "d1": change(x.Close, 1), "w1": change(x.Close, 5), "m1": change(x.Close, 21), "y1": change(x.Close, 250),
+        "rsi": round(float(r.rsi), 1), "a50": bool(r.Close > r.ema50), "a200": bool(r.Close > r.ema200),
+        "hi52": bool(r.High >= year.High.max()), "lo52": bool(r.Low <= year.Low.min()),
+        "turnoverCr": round(float(r.turnover) / 1e7, 1),
+    }
 
 
 def load_universe():
@@ -128,7 +160,7 @@ def download(tickers):
     frames = {}
     for attempt in range(3):
         missing = [t for t in tickers if t not in frames]
-        if not missing:
+        if not missing or (attempt and len(missing) <= 5):  # a few new listings Yahoo lacks: don't wait on them
             break
         if attempt:
             time.sleep(30 * attempt)
@@ -195,19 +227,22 @@ def main():
     # The most common last bar, not the newest: Yahoo sometimes ships a stray bar for a few tickers.
     bar_date = pd.Series([df.index[-1] for df in frames.values()]).mode()[0]
 
-    matches, names = [], []
+    matches, market = [], []
     for sym, name, industry in uni.itertuples(index=False):
         x = frames.get(sym + ".NS")
         if x is None or len(x) < WARMUP + MAX_DAYS or x.index[-1] != bar_date:
             continue  # too new, or no bar today (suspended)
         x = indicators(x)
         bars = x[OHLC].round(2).to_numpy()
-        names.append([sym, name])
-        write_json(SITE_DATA / "px" / f"{sym}.json",
-                   [[str(d.date()), *b] for d, b in zip(x.index[-CHART_BARS:], bars[-CHART_BARS:].tolist())])
+        chart = x.iloc[-CHART_BARS:]
+        write_json(SITE_DATA / "px" / f"{sym}.json", [  # date, open, high, low, close, volume, EMA 20/50/200
+            [str(d.date()), *b, int(v), *e]
+            for d, b, v, e in zip(chart.index, bars[-CHART_BARS:].tolist(), chart.Volume,
+                                  chart[["ema20", "ema50", "ema200"]].round(2).to_numpy().tolist())])
         last = x.iloc[-1]
-        for setup, rule in SETUPS.items():
-            sig = signals(x, rule)
+        market.append(stock_summary(x, sym, name, industry))
+        for setup, rules in setups(x).items():
+            sig = signals(rules)
             if not sig[-1]:
                 continue
             entry, stop, target = (round(float(v), 2) for v in levels(last.Close, last.atr))
@@ -217,6 +252,8 @@ def main():
                 "entry": entry, "stop": stop, "target": target,
                 "rsi": round(float(last.rsi), 1), "atr": round(float(last.atr), 2),
                 "turnoverCr": round(float(last.turnover) / 1e7, 1),
+                "why": [[rule, value] for rule, _, value in rules],
+                "spark": x.Close.iloc[-60:].round(2).tolist(),
                 "bt": bt, "mc": monte_carlo(bars, entry, stop, target), "thin": bt["n"] < THIN,
             })
     matches.sort(key=lambda m: m["mc"]["expR"], reverse=True)
@@ -228,17 +265,20 @@ def main():
 
     regime = None
     if nifty is not None and len(nifty) > WARMUP:
-        close, e200 = float(nifty.Close.iloc[-1]), float(nifty.Close.ewm(span=200, adjust=False).mean().iloc[-1])
-        regime = {"nifty": round(close, 2), "ema200": round(e200, 2), "above": close > e200}
+        c = nifty.Close
+        close, e200 = float(c.iloc[-1]), float(c.ewm(span=200, adjust=False).mean().iloc[-1])
+        regime = {"nifty": round(close, 2), "ema200": round(e200, 2), "above": close > e200,
+                  "d1": change(c, 1), "w1": change(c, 5), "m1": change(c, 21), "y1": change(c, 250)}
 
     write_json(SITE_DATA / "setups.json", {
         "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "barDate": day, "regime": regime, "matches": matches, "universe": names,
+        "barDate": day, "regime": regime, "matches": matches,
         "rules": {"stopATR": STOP_ATR, "targetATR": TARGET_ATR, "maxDays": MAX_DAYS, "cost": COST,
                   "minTurnoverCr": MIN_TURNOVER / 1e7, "paths": N_PATHS, "lookback": MC_LOOKBACK},
     })
+    write_json(SITE_DATA / "market.json", market)
     write_json(SITE_DATA / "track.json", grade_history(frames))
-    print(f"{day}: {len(names)} stocks scanned, {len(matches)} setups matched")
+    print(f"{day}: {len(market)} stocks scanned, {len(matches)} setups matched")
 
 
 if __name__ == "__main__":
