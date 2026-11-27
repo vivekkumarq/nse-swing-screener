@@ -180,6 +180,11 @@ def run(page, label, mobile):
     for tab in TABS:
         page.locator(f"#tab-{tab}").click()
         no_sideways_scroll(page, f"{label} {tab} at 140% text")
+    if mobile:  # and on a small 360px phone
+        page.set_viewport_size({"width": 360, "height": 780})
+        for tab in TABS:
+            page.locator(f"#tab-{tab}").click()
+            no_sideways_scroll(page, f"360px phone {tab} at 140% text")
 
     check(not errors, f"{label}: no JavaScript errors: {errors}")
     print(f"  {label}: ok")

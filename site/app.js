@@ -972,7 +972,8 @@ function renderGuide() {
     ['Track record', 'Each recorded match graded once on the bars after it, rescaled so later splits cannot break it', 'O(matches × 20)'],
     ['Your browser', 'The same simulation in JavaScript with seeded random numbers, so a trade always shows the same odds', `<button class="btn small" type="button" id="bench">Measure on this device</button> <span id="bench-out" class="muted"></span>`],
   ];
-  $('#g-algo-table tbody').innerHTML = algo.map(([a, b, c]) => `<tr><td><b>${a}</b></td><td>${b}</td><td>${c}</td></tr>`).join('');
+  $('#g-algo-table tbody').innerHTML = algo.map(([a, b, c]) => `<tr><td class="span2" data-label="Step"><b>${a}</b></td><td class="span2" data-label="Method">${b}</td><td class="span2" data-label="Cost">${c}</td></tr>`).join('');
+  fitTable($('#g-algo-table').closest('.table-wrap'));
   renderHow();
 }
 
