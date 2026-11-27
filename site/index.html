@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NSE Swing Screener</title>
+<meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, with per-stock backtests, Monte Carlo odds and a public track record.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<header>
+  <h1>NSE Swing Screener</h1>
+  <p class="sub" id="updated">Loading the latest scan…</p>
+</header>
+
+<p class="notice" role="note"><strong>Educational screener, not investment advice.</strong> Not SEBI-registered. The levels shown are outputs of fixed rules, not calls to trade. Past results do not guarantee future returns.</p>
+
+<nav class="tabs" role="tablist" aria-label="Sections">
+  <button role="tab" id="tab-today" aria-controls="today" aria-selected="true" data-tab="today">Today's setups</button>
+  <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" data-tab="check">Check a trade</button>
+  <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" data-tab="track">Track record</button>
+</nav>
+
+<main>
+  <section id="today" role="tabpanel" aria-labelledby="tab-today">
+    <p id="regime" class="regime"></p>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th><button data-sort="sym">Stock</button></th>
+          <th>Setup</th>
+          <th class="n">Ref. entry</th>
+          <th class="n">Invalidation</th>
+          <th class="n">ATR target</th>
+          <th class="n"><button data-sort="pTarget">Target first (MC)</button></th>
+          <th class="n"><button data-sort="expR" aria-sort="descending">Expected (MC)</button></th>
+          <th class="n"><button data-sort="win">Backtest win (n)</button></th>
+          <th class="n"><button data-sort="avgR">Backtest avg</button></th>
+        </tr></thead>
+        <tbody id="today-body"></tbody>
+      </table>
+    </div>
+    <p id="today-empty" class="muted" hidden></p>
+    <div id="detail" class="panel" hidden>
+      <h2 id="detail-title"></h2>
+      <div id="detail-chart" class="chart"></div>
+      <p id="detail-text"></p>
+      <button id="detail-check" class="primary">Size this in Check a trade</button>
+    </div>
+  </section>
+
+  <section id="check" role="tabpanel" aria-labelledby="tab-check" hidden>
+    <p class="muted">Pick any Nifty 500 stock and your own levels. The page replays 10,000 random 20-day paths built from that stock's last year of daily bars and counts how often each level is hit first.</p>
+    <form id="check-form" class="grid">
+      <label>Stock<input id="c-sym" list="stocks" autocomplete="off" placeholder="e.g. RELIANCE" required></label>
+      <label>Entry (₹)<input id="c-entry" type="number" step="any" min="0" required></label>
+      <label>Invalidation (₹)<input id="c-stop" type="number" step="any" min="0" required></label>
+      <label>Target (₹)<input id="c-target" type="number" step="any" min="0" required></label>
+      <label>Capital (₹)<input id="c-capital" type="number" step="any" min="0" value="100000"></label>
+      <label>Risk per trade (%)<input id="c-risk" type="number" step="any" min="0" max="100" value="1"></label>
+      <button class="primary" type="submit">Run 10,000 simulations</button>
+    </form>
+    <datalist id="stocks"></datalist>
+    <p id="check-msg" class="muted" role="status"></p>
+    <div id="check-result" class="tiles" hidden></div>
+    <div id="check-chart" class="chart" hidden></div>
+  </section>
+
+  <section id="track" role="tabpanel" aria-labelledby="tab-track" hidden>
+    <p class="muted">Every match the site has shown, graded on the bars that came after it: target first, invalidation first, or a time exit after 20 trading days. Nothing is removed.</p>
+    <div id="track-tiles" class="tiles"></div>
+    <div id="track-chart" class="chart" hidden></div>
+    <p id="track-empty" class="muted" hidden></p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Date</th><th>Stock</th><th>Setup</th><th class="n">Entry</th><th class="n">Invalidation</th><th class="n">Target</th><th>Outcome</th><th class="n">Result</th><th>Closed</th></tr></thead>
+        <tbody id="track-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="how">
+    <summary>How the screener works</summary>
+    <div id="how"></div>
+  </details>
+</main>
+
+<footer>
+  <p>Educational screener, not investment advice. Not SEBI-registered. Do your own research before you trade.</p>
+  <p>Daily bars from Yahoo Finance. Updated after market close on trading days.</p>
+</footer>
+
+<script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

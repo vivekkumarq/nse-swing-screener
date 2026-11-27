@@ -1,0 +1,58 @@
+name: scan
+on:
+  schedule:
+    # Weekdays after the NSE close (15:30 IST). Odd minutes on purpose: GitHub delays runs queued at :00 and :30.
+    # The second and third are retries in case GitHub skips a run; they stop early once today's scan exists.
+    - cron: "7 11 * * 1-5"
+    - cron: "52 11 * * 1-5"
+    - cron: "37 12 * * 1-5"
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: scan
+jobs:
+  due:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] && [ -f "data/history/$(TZ=Asia/Kolkata date +%F).json" ]; then
+            echo "Today's scan already ran"; echo run=false >> "$GITHUB_OUTPUT"
+          else
+            echo run=true >> "$GITHUB_OUTPUT"
+          fi
+  scan:
+    needs: due
+    if: needs.due.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python test_scan.py && python scan.py
+      - name: Commit the day's matches
+        run: |
+          git config user.name "vivekkumarq"
+          git config user.email "51886550+vivekkumarq@users.noreply.github.com"
+          git add data universe.csv
+          git diff --cached --quiet && exit 0
+          git commit -m "Scan $(TZ=Asia/Kolkata date '+%d %b %Y, %H:%M') IST"
+          git push || (git pull --rebase -q && git push)
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
