@@ -475,7 +475,7 @@ table.data { width: 100%; border-collapse: collapse; }
 .chart-legend { position: absolute; top: 0.25rem; left: 0.4rem; z-index: 3; font-size: 0.78rem; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--surface) 80%, transparent); padding: 0.1rem 0.4rem; border-radius: 6px; }
 .chart-legend b { color: var(--text); font-weight: var(--w-strong); }
 .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.45rem; }
-.checks li { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.5rem; font-size: 0.875rem; }
+.checks li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.1rem 0.5rem; font-size: 0.875rem; }
 .checks .ic { color: var(--up); margin-top: 0.15em; }
 .checks b { grid-column: 2; font-weight: var(--w-strong); color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .odds.big { height: 0.75rem; }
@@ -495,7 +495,7 @@ details.trades summary { cursor: pointer; font-size: 0.85rem; color: var(--accen
 
 /* News */
 .news-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
-.news-list li { display: grid; grid-template-columns: auto 1fr; gap: 0 0.6rem; padding: 0.55rem 0.4rem; border-radius: var(--radius-sm); transition: background 0.15s; }
+.news-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 0.6rem; padding: 0.55rem 0.4rem; border-radius: var(--radius-sm); transition: background 0.15s; }
 .news-list li:hover { background: var(--surface-2); }
 .news-list a { color: var(--text); text-decoration: none; font-size: 0.88rem; line-height: 1.4; font-weight: 500; }
 .news-list a:hover { text-decoration: underline; color: var(--accent); }
@@ -537,8 +537,8 @@ details.trades summary { cursor: pointer; font-size: 0.85rem; color: var(--accen
 /* ---------- check a trade ---------- */
 .check-grid { display: grid; grid-template-columns: 22rem minmax(0, 1fr); gap: var(--gap); align-items: start; }
 .check-grid > .card:first-child, .check-out > .card:first-child, .check-out .kpis { margin-top: 0; }
-.form { position: sticky; top: calc(var(--header-h, 8.5rem) + 1rem); display: grid; gap: 0.75rem; }
-.form label { display: grid; gap: 0.3rem; font-size: 0.8rem; font-weight: var(--w-strong); color: var(--muted); }
+.form { position: sticky; top: calc(var(--header-h, 8.5rem) + 1rem); display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+.form label { min-width: 0; overflow-wrap: anywhere; display: grid; gap: 0.3rem; font-size: 0.8rem; font-weight: var(--w-strong); color: var(--muted); }
 .form input { width: 100%; min-width: 0; }
 .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
 .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
@@ -673,7 +673,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0.08rem 0.4rem; border: 
 .palette-in { display: flex; align-items: center; gap: 0.6rem; padding: 0.9rem 1rem; border-bottom: 1px solid var(--line); color: var(--muted); }
 .palette-in input { flex: 1; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 1.05rem; }
 .palette ul { list-style: none; margin: 0; padding: 0.4rem; max-height: min(60vh, 28rem); overflow-y: auto; }
-.palette li { display: grid; grid-template-columns: auto 1fr auto; gap: 0.7rem; align-items: center; padding: 0.55rem 0.7rem; border-radius: 10px; cursor: pointer; }
+.palette li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.7rem; align-items: center; padding: 0.55rem 0.7rem; border-radius: 10px; cursor: pointer; }
 .palette li[aria-selected="true"] { background: var(--accent-soft); }
 .palette li .ic { color: var(--muted); }
 .palette li small { display: inline; margin-left: 0.4rem; }
