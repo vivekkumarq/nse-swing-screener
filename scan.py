@@ -1,15 +1,24 @@
 """Nightly NSE swing-setup screener for the Nifty 500.
 
 Finds stocks that matched two rule-based swing setups on the latest daily bar, then attaches evidence:
-a backtest of the same setup on that stock, a 10,000-path Monte Carlo of the rule-based levels, and a
-forward track record of every earlier match. Educational screener only, not investment advice.
+a backtest of the same setup on that stock, a 10,000-path Monte Carlo of the rule-based levels, recent
+news headlines, and a forward track record of every earlier match. Prices come from Yahoo Finance; the
+latest days are checked against, and corrected to, NSE's official end-of-day files.
+Educational screener only, not investment advice.
 """
 import datetime as dt
+import email.utils
 import io
 import json
+import os
+import re
 import sys
 import time
+import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +29,11 @@ SITE_DATA = ROOT / "site" / "data"
 HISTORY = ROOT / "data" / "history"
 UNIVERSE = ROOT / "universe.csv"
 UNIVERSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv"
+NSE_BHAV_URL = "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{:%Y%m%d}_F_0000.csv.zip"
+NSE_INDEX_URL = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{:%d%m%Y}.csv"
+NEWS_URL = "https://news.google.com/rss/search?q={}&hl=en-IN&gl=IN&ceid=IN:en"
+UA = {"User-Agent": "Mozilla/5.0 (compatible; nse-swing-screener)"}
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 OHLC = ["Open", "High", "Low", "Close"]
 
 STOP_ATR, TARGET_ATR = 2.0, 3.0  # invalidation 2 ATR below the close, target 3 ATR above (1.5R)
@@ -143,15 +157,155 @@ def stock_summary(x, sym, name, industry):
     }
 
 
+def fetch(url, timeout=30):
+    return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout).read()
+
+
 def load_universe():
+    """Today's Nifty 500 list from NSE, or the committed copy if NSE is unreachable."""
     try:
-        req = urllib.request.Request(UNIVERSE_URL, headers={"User-Agent": "Mozilla/5.0"})
-        raw = pd.read_csv(io.BytesIO(urllib.request.urlopen(req, timeout=30).read()))
+        raw = pd.read_csv(io.BytesIO(fetch(UNIVERSE_URL)))
         if len(raw) > 400:
             raw[["Symbol", "Company Name", "Industry"]].to_csv(UNIVERSE, index=False)
+            return pd.read_csv(UNIVERSE), "NSE"
     except Exception as e:  # NSE blocks some cloud IPs; the committed copy is fine for months
         print("universe download failed, using committed copy:", e)
-    return pd.read_csv(UNIVERSE)
+    return pd.read_csv(UNIVERSE), "committed copy"
+
+
+def nse_stocks(day):
+    """NSE's official end-of-day file (bhavcopy) for one date: {symbol: [open, high, low, close, volume]},
+    or None when there is none (holiday, weekend, not published yet, or NSE unreachable)."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(fetch(NSE_BHAV_URL.format(day))))
+        rows = pd.read_csv(z.open(z.namelist()[0]))
+    except Exception:
+        return None
+    rows = rows[rows.SctySrs.isin(["EQ", "BE"])].sort_values("SctySrs", key=lambda s: s.eq("EQ"))  # EQ wins
+    return {r.TckrSymb: [r.OpnPric, r.HghPric, r.LwPric, r.ClsPric, r.TtlTradgVol] for r in rows.itertuples()}
+
+
+def nse_nifty(day):
+    """Nifty 50 open/high/low/close/volume for one date from NSE's index close file, or None."""
+    try:
+        rows = pd.read_csv(io.BytesIO(fetch(NSE_INDEX_URL.format(day))))
+        r = rows[rows["Index Name"].str.strip().str.lower() == "nifty 50"].iloc[0]
+        return [float(r["Open Index Value"]), float(r["High Index Value"]), float(r["Low Index Value"]),
+                float(r["Closing Index Value"]), float(r["Volume"])]
+    except Exception:
+        return None
+
+
+def merge_official(frames, official, nifty_official=None, tolerance=0.005):
+    """Bring the last few days in line with NSE's official files. A day Yahoo lacks (it is often late, or
+    ships an empty bar) is filled from NSE. On the newest official day every Yahoo close is checked
+    against NSE and NSE's bar replaces it. `official` is [(date, {symbol: bar})] oldest first.
+    Returns a report for the site's Guide tab."""
+    report = {"days": [str(d) for d, _ in official], "latest": str(official[-1][0]) if official else None,
+              "checked": 0, "matched": 0, "filled": 0, "corrected": [], "nifty": False}
+    cols = ["Open", "High", "Low", "Close", "Volume"]
+
+    def apply(key, x, bars_by_day, count):
+        new = {}
+        for i, (d, bar) in enumerate(bars_by_day):
+            ts, latest = pd.Timestamp(d), i == len(bars_by_day) - 1
+            if bar is None:
+                continue
+            if ts not in x.index:
+                new[ts] = bar
+                report["filled"] += count
+            elif latest:
+                old = float(x.at[ts, "Close"])
+                if count:
+                    report["checked"] += 1
+                    if abs(old / bar[3] - 1) <= tolerance:
+                        report["matched"] += 1
+                    else:
+                        report["corrected"].append([key, round(old, 2), round(float(bar[3]), 2)])
+                new[ts] = bar
+        if not new:
+            return x
+        add = pd.DataFrame(list(new.values()), index=pd.DatetimeIndex(list(new.keys())), columns=cols, dtype=float)
+        return pd.concat([x[~x.index.isin(add.index)], add]).sort_index()
+
+    for t in [t for t in frames if t != "^NSEI"]:
+        sym = t.removesuffix(".NS")
+        frames[t] = apply(sym, frames[t], [(d, b.get(sym)) for d, b in official], 1)
+    if nifty_official and "^NSEI" in frames:
+        frames["^NSEI"] = apply("NIFTY 50", frames["^NSEI"], nifty_official, 0)
+        report["nifty"] = True
+    return report
+
+
+POSITIVE = set("""surge surges surged surging soar soars soared soaring jump jumps jumped rally rallies rallied rallying gain
+gains gained gaining rise rises upside
+rose climb climbs climbed higher record beat beats upgrade upgrades upgraded bullish strong growth wins win won bags
+secures approval approves expansion outperform outperforms boost boosts boosted rebound rebounds rebounded recovers
+recovery""".split())
+NEGATIVE = set("""fall falls fell falling drop drops dropped slump slumps slumped plunge plunges plunged crash crashes
+crashed decline declines declined slide slides slid tumble tumbles tumbled sink sinks sank dip dips dipped tank tanks
+tanked shed sheds drag drags dragged down lower loss losses weak weakness downgrade downgrades downgraded bearish cut
+cuts misses probe penalty fraud raid default defaults lawsuit resigns resignation selloff warning warns slips slip""".split())
+GENERIC = set("""india indian limited ltd the and company corporation corp industries bank finance financial services
+holdings investment investments enterprises international technologies technology power energy capital motors pharma
+pharmaceuticals life insurance general products systems solutions infra global housing new""".split())
+EVENTS = {
+    "Results": ("results", "result", "earnings", "q1", "q2", "q3", "q4", "quarterly"),
+    "Dividend": ("dividend",),
+    "Corporate action": ("bonus", "split", "buyback", "merger", "acquisition", "acquire", "acquires", "demerger", "stake", "ofs"),
+    "Regulatory": ("sebi", "rbi", "probe", "penalty", "raid", "ban", "court", "nclt", "notice"),
+}
+
+
+def headline_tone(title):
+    """+1, 0 or -1 from a count of positive and negative market words. A rough tag, not analysis."""
+    words = re.findall(r"[a-z0-9]+", title.lower())
+    score = sum(w in POSITIVE for w in words) - sum(w in NEGATIVE for w in words)
+    return (score > 0) - (score < 0)
+
+
+def headline_events(title):
+    words = set(re.findall(r"[a-z0-9]+", title.lower()))
+    return [name for name, keys in EVENTS.items() if words.intersection(keys)]
+
+
+def news(query, days=7, limit=6, keep=lambda title: True):
+    """Recent headlines for a search from Google News, newest first, with tone and event tags.
+    `keep` drops headlines that are not really about the company (search results are fuzzy)."""
+    root = ET.fromstring(fetch(NEWS_URL.format(urllib.parse.quote(f"{query} when:{days}d")), timeout=20))
+    items, seen = [], set()
+    for it in root.iter("item"):
+        title, src = (it.findtext("title") or "").strip(), (it.findtext("source") or "").strip()
+        if src and title.endswith(" - " + src):
+            title = title[: -len(src) - 3]
+        key = re.sub(r"\W+", "", title.lower())[:50]
+        if not title or key in seen or not keep(title):
+            continue
+        seen.add(key)
+        when = email.utils.parsedate_to_datetime(it.findtext("pubDate"))
+        items.append({"t": title, "src": src, "url": it.findtext("link"), "ts": when.isoformat(timespec="minutes"),
+                      "tone": headline_tone(title), "events": headline_events(title)})
+    items.sort(key=lambda i: i["ts"], reverse=True)
+    return items[:limit]
+
+
+def company_query(name):
+    """'Multi Commodity Exchange of India Ltd.' -> '"Multi Commodity Exchange of India"'."""
+    return '"' + re.sub(r"\s+(Ltd\.?|Limited)$", "", name.strip()).strip() + '"'
+
+
+def about_company(sym, name):
+    """A test for headlines: mentions the symbol (J&KBANK, or J&K for a ...BANK symbol), or both of the
+    first two distinctive words of the company name ("Multi Commodity", "Torrent")."""
+    has = lambda title, term: re.search(r"(?<![a-z0-9&])" + re.escape(term.lower()) + r"(?![a-z0-9&])", title.lower())
+    syms = {sym, sym[:-4]} if sym.endswith("BANK") and len(sym) > 6 else {sym}
+    words = [w for w in re.findall(r"[A-Za-z0-9&]+", name) if len(w) >= 3 and w.lower() not in GENERIC][:2]
+    return lambda title: any(has(title, s) for s in syms) or (bool(words) and all(has(title, w) for w in words))
+
+
+def news_summary(items):
+    return {"items": items, "pos": sum(i["tone"] > 0 for i in items), "neg": sum(i["tone"] < 0 for i in items),
+            "events": sorted({e for i in items for e in i["events"]})}
 
 
 def download(tickers):
@@ -217,13 +371,34 @@ def write_json(path, obj):
 
 
 def main():
-    uni = load_universe()
+    started, timings = time.perf_counter(), {}
+
+    def lap(name, t0):
+        timings[name] = round(time.perf_counter() - t0, 1)
+        return time.perf_counter()
+
+    t = time.perf_counter()
+    uni, uni_source = load_universe()
     recorded = {m["sym"] for f in history_files() for m in json.loads(f.read_text())["matches"]}
     symbols = sorted(set(uni.Symbol) | recorded)
     frames = download([s + ".NS" for s in symbols] + ["^NSEI"])
+    downloaded = len(frames) - ("^NSEI" in frames)
+    t = lap("download", t)
+
+    # Last 8 weekdays of NSE's official files: fill what Yahoo lacks and correct the newest day to NSE.
+    today = dt.datetime.now(IST).date()
+    days = [d for d in (today - dt.timedelta(n) for n in range(11, -1, -1)) if d.weekday() < 5][-8:]
+    with ThreadPoolExecutor(8) as pool:
+        stock_files = list(pool.map(nse_stocks, days))
+        index_files = list(pool.map(nse_nifty, days))
+    official = [(d, b) for d, b in zip(days, stock_files) if b]
+    nifty_official = [(d, b) for d, b in zip(days, index_files) if b]
+    nse = merge_official(frames, official, nifty_official)
+    t = lap("nse", t)
+
     nifty = frames.pop("^NSEI", None)
-    if len(frames) < 0.8 * len(symbols):
-        sys.exit(f"only {len(frames)} of {len(symbols)} stocks downloaded; not publishing")
+    if downloaded < 0.8 * len(symbols):
+        sys.exit(f"only {downloaded} of {len(symbols)} stocks downloaded; not publishing")
     # The most common last bar, not the newest: Yahoo sometimes ships a stray bar for a few tickers.
     bar_date = pd.Series([df.index[-1] for df in frames.values()]).mode()[0]
 
@@ -257,6 +432,27 @@ def main():
                 "bt": bt, "mc": monte_carlo(bars, entry, stop, target), "thin": bt["n"] < THIN,
             })
     matches.sort(key=lambda m: m["mc"]["expR"], reverse=True)
+    t = lap("scan", t)
+
+    # Headlines for every matched stock, plus the market. News never changes a match or its ranking.
+    queries = [(company_query(m["name"]), 7, about_company(m["sym"], m["name"])) for m in matches]
+    queries.append(("Nifty OR Sensex stock market", 2, lambda title: True))
+
+    def safe_news(q):
+        try:
+            return news(q[0], days=q[1], keep=q[2])
+        except Exception as e:
+            print("news failed for", q[0], e)
+            return None
+
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(safe_news, queries))
+    for m, items in zip(matches, results):
+        m["news"] = news_summary(items or [])
+    market_news = results[-1] or []
+    news_report = {"queries": len(queries), "ok": sum(r is not None for r in results),
+                   "headlines": sum(len(r or []) for r in results)}
+    t = lap("news", t)
 
     day = str(bar_date.date())
     hist = HISTORY / f"{day}.json"
@@ -267,18 +463,36 @@ def main():
     if nifty is not None and len(nifty) > WARMUP:
         c = nifty.Close
         close, e200 = float(c.iloc[-1]), float(c.ewm(span=200, adjust=False).mean().iloc[-1])
-        regime = {"nifty": round(close, 2), "ema200": round(e200, 2), "above": close > e200,
+        regime = {"nifty": round(close, 2), "ema200": round(e200, 2), "above": close > e200, "date": str(c.index[-1].date()),
                   "d1": change(c, 1), "w1": change(c, 5), "m1": change(c, 21), "y1": change(c, 250)}
 
-    write_json(SITE_DATA / "setups.json", {
+    track = grade_history(frames)
+    timings["total"] = round(time.perf_counter() - started, 1)
+    import yfinance
+    meta = {
         "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-        "barDate": day, "regime": regime, "matches": matches,
+        "barDate": day,
+        "timings": timings,
+        "sources": {"prices": f"Yahoo Finance daily bars (yfinance {yfinance.__version__}), split- and dividend-adjusted",
+                    "official": "NSE end-of-day bhavcopy and index close files", "news": "Google News search (RSS)",
+                    "universe": f"Nifty 500 list ({uni_source})"},
+        "coverage": {"universe": len(uni), "requested": len(symbols), "downloaded": downloaded, "scanned": len(market),
+                     "missing": sorted(s for s in symbols if s + ".NS" not in frames)[:40]},
+        "nse": nse,
+        "news": news_report,
+        "run": {k: os.environ.get(v) for k, v in
+                (("id", "GITHUB_RUN_ID"), ("repo", "GITHUB_REPOSITORY"), ("event", "GITHUB_EVENT_NAME"), ("sha", "GITHUB_SHA"))},
+    }
+    write_json(SITE_DATA / "setups.json", {
+        "generated": meta["generated"], "barDate": day, "regime": regime, "matches": matches, "news": market_news, "meta": meta,
         "rules": {"stopATR": STOP_ATR, "targetATR": TARGET_ATR, "maxDays": MAX_DAYS, "cost": COST,
                   "minTurnoverCr": MIN_TURNOVER / 1e7, "paths": N_PATHS, "lookback": MC_LOOKBACK},
     })
     write_json(SITE_DATA / "market.json", market)
-    write_json(SITE_DATA / "track.json", grade_history(frames))
-    print(f"{day}: {len(market)} stocks scanned, {len(matches)} setups matched")
+    write_json(SITE_DATA / "track.json", track)
+    print(f"{day}: {len(market)} stocks scanned, {len(matches)} setups matched; NSE {nse['latest']}: "
+          f"{nse['matched']}/{nse['checked']} closes matched, {nse['filled']} bars filled; "
+          f"{news_report['headlines']} headlines; timings {timings}")
 
 
 if __name__ == "__main__":

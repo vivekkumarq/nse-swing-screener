@@ -2,27 +2,43 @@
 <html lang="en" data-loading>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NSE Swing Screener · Nifty 500 setups, backtests and Monte Carlo odds</title>
-<meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, each with a 5-year backtest, 10,000-path Monte Carlo odds and a public track record.">
-<meta name="theme-color" content="#f5f6f8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NSE Swing Screener · Nifty 500 setups, backtests, simulations and news</title>
+<meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, each with a 5-year backtest, 10,000-path Monte Carlo odds, the latest headlines and a public track record. Prices verified against NSE.">
+<meta name="theme-color" content="#f4f6f9">
+<meta property="og:title" content="NSE Swing Screener">
+<meta property="og:description" content="Nifty 500 swing setups with backtests, 10,000-path simulations, news and a public track record. Educational, not advice.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>
-  // Apply saved display settings before first paint, so there is no flash of the wrong theme or size.
+  // Apply saved display settings before first paint, so there is no flash of the wrong theme, font or size.
   (function () {
     var p = {};
     try { p = JSON.parse(localStorage.getItem('prefs')) || {}; } catch (e) {}
-    var t = p.theme || 'system', d = document.documentElement;
-    if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    var d = document.documentElement, mq = function (q) { return matchMedia(q).matches; };
+    var t = p.theme || 'system';
+    if (t === 'system') t = mq('(prefers-color-scheme: dark)') ? 'dark' : 'light';
     d.dataset.theme = t;
-    d.dataset.updown = p.updown || 'gr';
-    d.dataset.density = p.density || 'comfortable';
+    d.dataset.mode = { light: 1, paper: 1, rose: 1, arctic: 1 }[t] ? 'light' : 'dark';
+    var m = p.motion || 'auto';
+    d.dataset.motion = m === 'auto' ? (mq('(prefers-reduced-motion: reduce)') ? 'reduced' : 'full') : m;
+    var defaults = { accent: 'theme', bg: 'glow', cards: 'elevated', radius: 'rounded', font: 'system', lh: 'normal', ls: 'normal', weight: 'regular', density: 'comfortable', updown: 'gr', width: 'standard' };
+    for (var k in defaults) d.dataset[k] = p[k] || defaults[k];
     d.style.fontSize = (p.text || 100) + '%';
+    var fonts = { inter: 'Inter:wght@400;500;600;700;800', manrope: 'Manrope:wght@400;500;600;700;800', grotesk: 'Space+Grotesk:wght@400;500;600;700', plex: 'IBM+Plex+Sans:wght@400;500;600;700', nunito: 'Nunito:wght@400;500;600;700;800', serif: 'Source+Serif+4:wght@400;500;600;700;800', lexend: 'Lexend:wght@400;500;600;700;800', atkinson: 'Atkinson+Hyperlegible:wght@400;700', mono: 'JetBrains+Mono:wght@400;500;600;700;800' };
+    if (fonts[d.dataset.font]) {
+      var l = document.createElement('link');
+      l.rel = 'stylesheet'; l.id = 'font-css';
+      l.href = 'https://fonts.googleapis.com/css2?family=' + fonts[d.dataset.font] + '&display=swap';
+      document.head.appendChild(l);
+    }
   })();
 </script>
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
+<div class="loadbar" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-star-on" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
@@ -34,9 +50,25 @@
   <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></g></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-  <symbol id="i-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+  <symbol id="i-today" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></g></symbol>
+  <symbol id="i-market" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-6M3 20h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.2 9.1A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.9L14 9V3M7.5 15h9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-trend" viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8M15 7h6v6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14M8 7h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></g></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></g></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 5l-4 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><path d="M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><path d="M3 5h18v12H3zM8 21h8M12 17v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5s1.1-5.9 3.6-8.5z"/></g></symbol>
+  <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M10 3.5 11.6 8 16 9.6l-4.4 1.6L10 15.7l-1.6-4.5L4 9.6 8.4 8zM17.5 14l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></g></symbol>
+  <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V5h16v2M12 5v14M9 19h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
 <a class="skip" href="#main">Skip to content</a>
@@ -44,22 +76,25 @@
 <header class="top">
   <div class="wrap bar">
     <a class="brand" href="#today" aria-label="NSE Swing Screener, today's setups">
-      <img src="icon.svg" alt="" width="28" height="28">
-      <span>NSE Swing Screener</span>
+      <img src="icon.svg" alt="" width="30" height="30">
+      <span>NSE Swing <em>Screener</em></span>
     </a>
     <div class="status" id="status" aria-live="polite"><span class="chip">Loading the latest scan…</span></div>
     <div class="actions">
+      <button class="search-btn" id="btn-palette" type="button" title="Search stocks and actions (Ctrl K)"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="label">Search stocks, actions…</span><kbd>Ctrl K</kbd></button>
       <button class="icon-btn" id="btn-keys" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="ic"><use href="#i-keys"/></svg></button>
       <button class="icon-btn" id="btn-theme" type="button" title="Next theme (T)" aria-label="Switch to the next theme"><svg class="ic"><use href="#i-theme"/></svg></button>
       <button class="icon-btn" id="btn-settings" type="button" title="Display settings (S)" aria-label="Display settings"><svg class="ic"><use href="#i-gear"/></svg></button>
     </div>
   </div>
   <nav class="wrap tabs" role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-today" aria-controls="today" aria-selected="true" data-tab="today">Today's setups <span class="count" id="count-today"></span></button>
-    <button role="tab" id="tab-market" aria-controls="market" aria-selected="false" tabindex="-1" data-tab="market">Market</button>
-    <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" tabindex="-1" data-tab="check">Check a trade</button>
-    <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track">Track record</button>
+    <button role="tab" id="tab-today" aria-controls="today" aria-selected="true" data-tab="today"><svg class="ic" aria-hidden="true"><use href="#i-today"/></svg><span class="full">Today's setups</span><span class="short">Today</span><span class="count" id="count-today"></span></button>
+    <button role="tab" id="tab-market" aria-controls="market" aria-selected="false" tabindex="-1" data-tab="market"><svg class="ic" aria-hidden="true"><use href="#i-market"/></svg><span>Market</span></button>
+    <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" tabindex="-1" data-tab="check"><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg><span class="full">Check a trade</span><span class="short">Simulate</span></button>
+    <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track"><svg class="ic" aria-hidden="true"><use href="#i-trend"/></svg><span class="full">Track record</span><span class="short">Record</span></button>
+    <button role="tab" id="tab-guide" aria-controls="guide" aria-selected="false" tabindex="-1" data-tab="guide"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Guide</span></button>
   </nav>
+  <div class="ticker" id="ticker" role="region" aria-label="Biggest moves on the last trading day"><div class="ticker-track" id="ticker-track"></div></div>
 </header>
 
 <div class="wrap">
@@ -71,9 +106,25 @@
 
   <!-- Today's setups -->
   <section id="today" role="tabpanel" aria-labelledby="tab-today">
+    <div class="hero" id="hero"></div>
+    <div class="start" id="start" hidden>
+      <span class="spark-ic"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg></span>
+      <div>
+        <b>New here? Start in three steps.</b>
+        <ol>
+          <li>Open a setup to see why it matched</li>
+          <li>Press <b>Simulate &amp; size</b> to test it 10,000 times</li>
+          <li>Check the <b>Track record</b> before trusting any rule</li>
+        </ol>
+      </div>
+      <div class="row">
+        <a class="btn small" href="#guide/start">Read the guide</a>
+        <button class="btn small primary" id="start-ok" type="button">Got it</button>
+      </div>
+    </div>
     <div class="kpis" id="today-kpis"></div>
     <div class="toolbar">
-      <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-today" type="search" placeholder="Search stock or sector  ( / )" aria-label="Search setups" autocomplete="off"></label>
+      <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-today" type="search" placeholder="Filter setups  ( / )" aria-label="Filter setups" autocomplete="off"></label>
       <div class="seg" role="group" aria-label="Setup type" id="f-setup">
         <button type="button" aria-pressed="true" data-v="">All</button>
         <button type="button" aria-pressed="false" data-v="Trend pullback">Pullbacks</button>
@@ -89,7 +140,7 @@
         <thead><tr>
           <th class="star-col"><span class="sr">Watch</span></th>
           <th><button type="button" data-sort="sym">Stock</button></th>
-          <th>Setup</th>
+          <th>Setup &amp; news</th>
           <th class="hide-sm">60 days</th>
           <th class="n">Ref. entry</th>
           <th class="n">Invalidation</th>
@@ -121,6 +172,8 @@
           <div class="levels" id="d-levels"></div>
           <div class="overlays" id="d-overlays" role="group" aria-label="Chart overlays"></div>
           <div class="chart" id="d-chart"></div>
+          <h3 class="side-h">Latest headlines</h3>
+          <div id="d-news"></div>
         </div>
         <aside class="detail-side">
           <h3>Why it matched</h3>
@@ -151,6 +204,11 @@
     <div class="movers">
       <div class="card"><h3>Top gainers <span class="muted" id="m-up-p"></span></h3><ol class="mover-list" id="m-up"></ol></div>
       <div class="card"><h3>Top losers <span class="muted" id="m-down-p"></span></h3><ol class="mover-list" id="m-down"></ol></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3><svg class="ic" aria-hidden="true"><use href="#i-news"/></svg> Market headlines</h3><span class="muted small">Google News · last 2 days</span></div>
+      <div id="m-news"></div>
+      <p class="news-note">The coloured dot is a rough tone tag from a word count (green positive, red negative, grey neutral). Read the article before drawing conclusions.</p>
     </div>
     <div class="section-head">
       <h2 id="m-title">All stocks</h2>
@@ -262,32 +320,177 @@
     <p id="track-empty" class="empty" hidden></p>
   </section>
 
-  <details class="card how">
-    <summary>How the screener works</summary>
-    <div id="how"></div>
-  </details>
+  <!-- Guide -->
+  <section id="guide" role="tabpanel" aria-labelledby="tab-guide" class="guide" hidden>
+    <nav class="guide-nav" aria-label="Guide sections">
+      <a href="#guide/start">How to start</a>
+      <a href="#guide/how">How it works</a>
+      <a href="#guide/data">Data status</a>
+      <a href="#guide/faq">Questions</a>
+      <a href="#guide/algo">Algorithms</a>
+      <a href="#guide/rules">Rules</a>
+      <a href="#guide/gloss">Glossary</a>
+      <a href="#guide/legal">Disclaimer</a>
+    </nav>
+
+    <section id="g-start" aria-labelledby="g-start-h">
+      <h2 id="g-start-h">How to start</h2>
+      <div class="steps">
+        <div class="step"><h3>Read today's setups</h3><p>After each NSE close the site lists the Nifty 500 stocks that matched a rule. Sort by <b>Expected</b> to see the strongest simulated edge first.</p></div>
+        <div class="step"><h3>Open one and check the evidence</h3><p>See the rules it passed, every past trade of the same setup on that stock, the simulated odds and the latest headlines.</p></div>
+        <div class="step"><h3>Simulate and size it</h3><p>Press <b>Simulate &amp; size</b>, adjust the levels, and enter your capital and risk per trade to see the share count and the loss if invalidated.</p></div>
+        <div class="step"><h3>Watch before you act</h3><p>Star setups for your watchlist and follow the <b>Track record</b> for a few weeks. Paper-trade first. This is education, not advice.</p></div>
+      </div>
+    </section>
+
+    <section id="g-how" aria-labelledby="g-how-h">
+      <h2 id="g-how-h">How it works</h2>
+      <div class="flow" role="list">
+        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><b>Yahoo Finance</b><span>5 years of daily prices for the Nifty 500, adjusted for splits and dividends.</span></div>
+        <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><b>NSE official files</b><span>The latest days are checked against NSE's bhavcopy; missing or wrong bars are replaced with NSE's.</span></div>
+        <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-cpu"/></svg><b>Nightly scan</b><span>GitHub Actions runs the tests, then indicators, setups, backtests and 10,000-path simulations.</span></div>
+        <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-news"/></svg><b>News check</b><span>Google News headlines for every match, tagged for tone and events. News never changes a pick.</span></div>
+        <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg><b>Static website</b><span>Results are saved as JSON files and published on GitHub Pages. No server, no database, no tracking.</span></div>
+        <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-monitor"/></svg><b>Your browser</b><span>Charts, filters and your own simulations run on your device. Your watchlist and settings stay there.</span></div>
+      </div>
+    </section>
+
+    <section id="g-data" aria-labelledby="g-data-h">
+      <h2 id="g-data-h">Data status</h2>
+      <div class="status-grid" id="g-status"></div>
+      <div class="card"><h3>Where the time went in the last run</h3><div id="g-timing"></div></div>
+    </section>
+
+    <section id="g-faq" aria-labelledby="g-faq-h">
+      <h2 id="g-faq-h">Questions</h2>
+      <div class="card faq" id="g-faq-list"></div>
+    </section>
+
+    <section id="g-algo" aria-labelledby="g-algo-h">
+      <h2 id="g-algo-h">Algorithms</h2>
+      <div class="table-wrap"><table class="data algo" id="g-algo-table"><thead><tr><th>Step</th><th>Method</th><th>Cost</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <section id="g-rules" aria-labelledby="g-rules-h">
+      <h2 id="g-rules-h">Rules</h2>
+      <div class="card" id="how"></div>
+    </section>
+
+    <section id="g-gloss" aria-labelledby="g-gloss-h">
+      <h2 id="g-gloss-h">Glossary</h2>
+      <div class="gloss">
+        <div><b>R (risk unit)</b><span>The distance from entry to invalidation. +1.5R means a gain of one and a half times the amount risked.</span></div>
+        <div><b>ATR</b><span>Average True Range over 14 days: how far the stock typically moves in a day, including gaps.</span></div>
+        <div><b>EMA</b><span>Exponential moving average. The 200-day EMA is a common long-term trend line.</span></div>
+        <div><b>RSI</b><span>Relative Strength Index (14). Below 40 often marks a pullback; crossing back above shows buyers returning.</span></div>
+        <div><b>Breakout</b><span>A close above the highest high of the previous 55 days, on unusually high volume.</span></div>
+        <div><b>Trend pullback</b><span>A short dip inside an established uptrend that starts to recover.</span></div>
+        <div><b>Invalidation</b><span>The price at which the setup's idea is wrong. The simulation and backtest exit there.</span></div>
+        <div><b>Backtest</b><span>Replaying the same rule on the stock's own past to see how it actually turned out.</span></div>
+        <div><b>Monte Carlo</b><span>Building thousands of possible futures from the stock's own recent daily moves and counting outcomes.</span></div>
+        <div><b>Market breadth</b><span>The share of stocks in an uptrend. Broad participation usually means a healthier market.</span></div>
+        <div><b>Bhavcopy</b><span>NSE's official end-of-day price file for every listed security.</span></div>
+        <div><b>Thin evidence</b><span>Fewer than 5 past trades of the setup on that stock, so the backtest says little.</span></div>
+      </div>
+    </section>
+
+    <section id="g-legal" aria-labelledby="g-legal-h">
+      <h2 id="g-legal-h">Disclaimer</h2>
+      <div class="card">
+        <p><b>This site is an educational screener, not investment advice, and is not registered with SEBI as a research analyst or investment adviser.</b> It lists stocks that matched fixed, published rules. Levels are outputs of those rules, not recommendations to buy or sell. Simulations and backtests describe the past and a model of it; they do not predict the future. Data can be late or wrong. Do your own research and consider a SEBI-registered adviser before trading.</p>
+      </div>
+    </section>
+  </section>
 </main>
 
 <footer class="wrap foot">
-  <p><strong>Educational screener, not investment advice.</strong> Not SEBI-registered. Do your own research before you trade.</p>
-  <p>Daily bars from Yahoo Finance, scanned after the NSE close on trading days. <a href="https://github.com/vivekkumarq/nse-swing-screener">Source code</a></p>
+  <p><strong>NSE Swing Screener</strong> · educational screener, not investment advice · not SEBI-registered.</p>
+  <p>Prices from Yahoo Finance, verified against NSE's official files; headlines from Google News. <a href="#guide/data">Data status</a> · <a href="#guide/how">How it works</a> · <a href="https://github.com/vivekkumarq/nse-swing-screener">Source code</a></p>
 </footer>
 
-<dialog id="settings" aria-labelledby="set-title">
-  <form method="dialog" class="dialog-body">
+<dialog id="settings" class="sheet" aria-labelledby="set-title">
+  <form method="dialog" class="dialog-body" id="set-form">
     <header class="dialog-head">
       <h2 id="set-title">Display settings</h2>
       <button class="icon-btn" value="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
     </header>
+
+    <h3 class="set-h" style="border:0;padding:0">Appearance</h3>
     <fieldset>
       <legend>Theme</legend>
-      <div class="themes" id="set-theme">
+      <div class="themes">
         <label class="theme-opt"><input type="radio" name="theme" value="system"><span class="swatch sw-system"></span>System</label>
-        <label class="theme-opt"><input type="radio" name="theme" value="light"><span class="swatch sw-light"></span>Light</label>
-        <label class="theme-opt"><input type="radio" name="theme" value="dark"><span class="swatch sw-dark"></span>Dark</label>
-        <label class="theme-opt"><input type="radio" name="theme" value="midnight"><span class="swatch sw-midnight"></span>Midnight</label>
-        <label class="theme-opt"><input type="radio" name="theme" value="paper"><span class="swatch sw-paper"></span>Paper</label>
-        <label class="theme-opt"><input type="radio" name="theme" value="contrast"><span class="swatch sw-contrast"></span>High contrast</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="light"><span class="swatch" style="--a:#2563eb;--s:#fff"></span>Light</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="dark"><span class="swatch" style="--a:#6e9eff;--s:#14181f"></span>Dark</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="midnight"><span class="swatch" style="--a:#8ab4ff;--s:#10182e"></span>Midnight</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="ocean"><span class="swatch" style="--a:#2dd4bf;--s:#0c252c"></span>Ocean</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="forest"><span class="swatch" style="--a:#a3e635;--s:#111c15"></span>Forest</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="sunset"><span class="swatch" style="--a:#fb923c;--s:#201529"></span>Sunset</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="graphite"><span class="swatch" style="--a:#e4e4e7;--s:#18181a"></span>Graphite</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="paper"><span class="swatch" style="--a:#9c4a1a;--s:#fbf8f1"></span>Paper</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="rose"><span class="swatch" style="--a:#c0266d;--s:#fff"></span>Rose</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="arctic"><span class="swatch" style="--a:#0369a1;--s:#fbfdff"></span>Arctic</label>
+        <label class="theme-opt"><input type="radio" name="theme" value="contrast"><span class="swatch" style="--a:#ffd60a;--s:#000"></span>High contrast</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Accent colour</legend>
+      <div class="accents">
+        <label class="acc theme-acc" title="Theme default"><input type="radio" name="accent" value="theme" aria-label="Theme default"></label>
+        <label class="acc" style="--c:#2563eb" title="Blue"><input type="radio" name="accent" value="blue" aria-label="Blue"></label>
+        <label class="acc" style="--c:#7c3aed" title="Violet"><input type="radio" name="accent" value="violet" aria-label="Violet"></label>
+        <label class="acc" style="--c:#0d9488" title="Teal"><input type="radio" name="accent" value="teal" aria-label="Teal"></label>
+        <label class="acc" style="--c:#16a34a" title="Green"><input type="radio" name="accent" value="green" aria-label="Green"></label>
+        <label class="acc" style="--c:#d97706" title="Amber"><input type="radio" name="accent" value="amber" aria-label="Amber"></label>
+        <label class="acc" style="--c:#ea580c" title="Orange"><input type="radio" name="accent" value="orange" aria-label="Orange"></label>
+        <label class="acc" style="--c:#db2777" title="Pink"><input type="radio" name="accent" value="pink" aria-label="Pink"></label>
+        <label class="acc" style="--c:#dc2626" title="Red"><input type="radio" name="accent" value="red" aria-label="Red"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Background</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="bg" value="glow"> Glow</label>
+        <label class="opt"><input type="radio" name="bg" value="grid"> Dot grid</label>
+        <label class="opt"><input type="radio" name="bg" value="plain"> Plain</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Cards</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="cards" value="elevated"> Elevated</label>
+        <label class="opt"><input type="radio" name="cards" value="flat"> Flat</label>
+        <label class="opt"><input type="radio" name="cards" value="glass"> Glass</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Corners</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="radius" value="sharp"> Sharp</label>
+        <label class="opt"><input type="radio" name="radius" value="rounded"> Rounded</label>
+        <label class="opt"><input type="radio" name="radius" value="round"> Extra round</label>
+      </div>
+    </fieldset>
+
+    <h3 class="set-h">Text</h3>
+    <fieldset>
+      <legend>Typeface</legend>
+      <div class="fonts">
+        <label class="font-opt"><input type="radio" name="font" value="system"><b class="aa" style="font-family:system-ui,sans-serif">Aa</b><span>System</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="inter"><b class="aa" style="font-family:'Inter'">Aa</b><span>Inter</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="manrope"><b class="aa" style="font-family:'Manrope'">Aa</b><span>Manrope</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="grotesk"><b class="aa" style="font-family:'Space Grotesk'">Aa</b><span>Space Grotesk</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="plex"><b class="aa" style="font-family:'IBM Plex Sans'">Aa</b><span>IBM Plex Sans</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="nunito"><b class="aa" style="font-family:'Nunito'">Aa</b><span>Nunito (rounded)</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="serif"><b class="aa" style="font-family:'Source Serif 4',Georgia,serif">Aa</b><span>Source Serif</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="lexend"><b class="aa" style="font-family:'Lexend'">Aa</b><span>Lexend (easy reading)</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="atkinson"><b class="aa" style="font-family:'Atkinson Hyperlegible'">Aa</b><span>Atkinson (low vision)</span></label>
+        <label class="font-opt"><input type="radio" name="font" value="mono"><b class="aa" style="font-family:'JetBrains Mono',monospace">Aa</b><span>JetBrains Mono</span></label>
       </div>
     </fieldset>
     <fieldset>
@@ -300,17 +503,60 @@
       </div>
     </fieldset>
     <fieldset>
-      <legend>Density</legend>
-      <div class="radio-row">
-        <label><input type="radio" name="density" value="comfortable"> Comfortable</label>
-        <label><input type="radio" name="density" value="compact"> Compact</label>
+      <legend>Line spacing</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="lh" value="tight"> Tight</label>
+        <label class="opt"><input type="radio" name="lh" value="normal"> Normal</label>
+        <label class="opt"><input type="radio" name="lh" value="relaxed"> Relaxed</label>
       </div>
     </fieldset>
     <fieldset>
+      <legend>Letter spacing</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="ls" value="normal"> Normal</label>
+        <label class="opt"><input type="radio" name="ls" value="wide"> Wide (easier to read)</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Weight</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="weight" value="regular"> Regular</label>
+        <label class="opt"><input type="radio" name="weight" value="bold"> Bolder text</label>
+      </div>
+    </fieldset>
+    <div class="preview" aria-hidden="true"><b>Nifty 50 · 25,607.20</b><br>The quick brown fox jumps over the lazy dog. 0123456789 ₹</div>
+
+    <h3 class="set-h">Layout</h3>
+    <fieldset>
+      <legend>Density</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="density" value="comfortable"> Comfortable</label>
+        <label class="opt"><input type="radio" name="density" value="compact"> Compact</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Page width</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="width" value="standard"> Standard</label>
+        <label class="opt"><input type="radio" name="width" value="wide"> Wide</label>
+        <label class="opt"><input type="radio" name="width" value="full"> Full screen</label>
+      </div>
+    </fieldset>
+
+    <h3 class="set-h">Colours &amp; motion</h3>
+    <fieldset>
       <legend>Up and down colours</legend>
-      <div class="radio-row">
-        <label><input type="radio" name="updown" value="gr"> <span class="pair pair-gr" aria-hidden="true"></span> Green and red</label>
-        <label><input type="radio" name="updown" value="cb"> <span class="pair pair-cb" aria-hidden="true"></span> Blue and orange <span class="muted">(colour-blind friendly)</span></label>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="updown" value="gr"> <span class="pair pair-gr" aria-hidden="true"></span> Green and red</label>
+        <label class="opt"><input type="radio" name="updown" value="cb"> <span class="pair pair-cb" aria-hidden="true"></span> Blue and orange (colour-blind friendly)</label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Motion</legend>
+      <div class="opts">
+        <label class="opt"><input type="radio" name="motion" value="auto"> Follow my device</label>
+        <label class="opt"><input type="radio" name="motion" value="full"> Smooth animations</label>
+        <label class="opt"><input type="radio" name="motion" value="reduced"> Reduced</label>
       </div>
     </fieldset>
     <footer class="dialog-foot">
@@ -327,11 +573,13 @@
       <button class="icon-btn" value="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button>
     </header>
     <dl class="keys">
-      <dt><kbd>1</kbd> – <kbd>4</kbd></dt><dd>Switch tabs</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search stocks and actions</dd>
+      <dt><kbd>1</kbd> – <kbd>5</kbd></dt><dd>Switch tabs</dd>
       <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next / previous setup</dd>
       <dt><kbd>W</kbd></dt><dd>Add or remove the open setup from your watchlist</dd>
-      <dt><kbd>/</kbd></dt><dd>Search</dd>
+      <dt><kbd>/</kbd></dt><dd>Filter the current list</dd>
       <dt><kbd>T</kbd></dt><dd>Next theme</dd>
+      <dt><kbd>F</kbd></dt><dd>Next typeface</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Larger, smaller, default text</dd>
       <dt><kbd>S</kbd></dt><dd>Display settings</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close the open panel</dd>
@@ -340,11 +588,21 @@
   </form>
 </dialog>
 
+<dialog id="palette" class="palette" aria-label="Search stocks and actions">
+  <div class="palette-in">
+    <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="pal-q" type="text" placeholder="Search a stock, sector, theme or action…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list">
+    <kbd>Esc</kbd>
+  </div>
+  <ul id="pal-list" role="listbox" aria-label="Results"></ul>
+  <div class="palette-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>
+</dialog>
+
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="tip" class="tip" role="tooltip" hidden></div>
 
-<script src="https://unpkg.com/lightweight-charts@5.3.0/dist/lightweight-charts.standalone.production.js"></script>
-<script src="sim.js?v=2"></script>
-<script src="app.js?v=2"></script>
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="sim.js?v=3"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

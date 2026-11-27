@@ -1,7 +1,10 @@
-"""Self-checks for the exit logic and the Monte Carlo. Run: python test_scan.py"""
-import numpy as np
+"""Self-checks for the exit logic, the Monte Carlo, the NSE merge and the headline tags. Run: python test_scan.py"""
+import datetime as dt
 
-from scan import COST, MAX_DAYS, exit_outcome, monte_carlo
+import numpy as np
+import pandas as pd
+
+from scan import COST, MAX_DAYS, company_query, exit_outcome, headline_events, headline_tone, merge_official, monte_carlo
 
 flat = np.full(MAX_DAYS, 100.0)
 
@@ -53,5 +56,29 @@ assert 0.4 < mc["pTarget"] < 0.6 and abs(mc["pTarget"] - mc["pStop"]) < 0.06, mc
 # Every day rises 1%: every path reaches the target.
 mc = monte_carlo(bars([up] * 300), 100, 97, 103)
 assert mc["pTarget"] == 1.0 and mc["pStop"] == 0.0, mc
+
+# NSE merge: a day Yahoo lacks is filled, and the newest day is checked and replaced by NSE's bar.
+idx = pd.to_datetime(["2026-11-24", "2026-11-25"])
+yahoo = lambda close: pd.DataFrame({"Open": 1.0, "High": 2.0, "Low": 0.5, "Close": close, "Volume": 10.0}, index=idx)
+frames = {"AAA.NS": yahoo([100.0, 101.0]), "BBB.NS": yahoo([50.0, 55.0]), "CCC.NS": yahoo([10.0, 11.0])}
+official = [(dt.date(2026, 11, 25), {"AAA": [1, 2, 0.5, 101.2, 10], "BBB": [1, 2, 0.5, 50.0, 10]}),
+            (dt.date(2026, 11, 26), {"AAA": [101, 104, 100, 103, 99], "BBB": [50, 51, 49, 50.5, 7]})]
+rep = merge_official(frames, official)
+assert frames["AAA.NS"].index[-1] == pd.Timestamp("2026-11-26") and frames["AAA.NS"].Close.iloc[-1] == 103
+assert frames["AAA.NS"].Close.iloc[-2] == 101.0                      # older days already present are kept
+assert frames["CCC.NS"].index[-1] == pd.Timestamp("2026-11-25")       # not in NSE's file: untouched
+assert rep["filled"] == 2 and rep["checked"] == 0 and rep["latest"] == "2026-11-26", rep
+frames = {"AAA.NS": yahoo([100.0, 101.0]), "BBB.NS": yahoo([50.0, 55.0])}
+rep = merge_official(frames, official[:1])                            # newest day present in Yahoo: checked
+assert rep["checked"] == 2 and rep["matched"] == 1 and rep["corrected"] == [["BBB", 55.0, 50.0]], rep
+assert frames["BBB.NS"].Close.iloc[-1] == 50.0                        # NSE's close wins
+
+# Headline tags.
+assert headline_tone("MCX share price rises 7% as gold rebounds") == 1
+assert headline_tone("Shares fall 2% as silver prices crash") == -1
+assert headline_tone("Board meeting on Friday") == 0
+assert headline_events("Q2 results: profit up; board declares dividend") == ["Results", "Dividend"]
+assert company_query("Multi Commodity Exchange of India Ltd.") == '"Multi Commodity Exchange of India"'
+assert company_query("Bajaj Holdings & Investment Limited") == '"Bajaj Holdings & Investment"'
 
 print("all checks passed")

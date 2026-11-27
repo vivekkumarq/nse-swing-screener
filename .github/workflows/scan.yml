@@ -1,11 +1,12 @@
 name: scan
 on:
   schedule:
-    # Weekdays after the NSE close (15:30 IST). Odd minutes on purpose: GitHub delays runs queued at :00 and :30.
-    # The second and third are retries in case GitHub skips a run; they stop early once today's scan exists.
-    - cron: "7 11 * * 1-5"
-    - cron: "52 11 * * 1-5"
-    - cron: "37 12 * * 1-5"
+    # Weekdays at 19:07 IST, after NSE publishes its official end-of-day files (around 18:00-19:00 IST).
+    # Odd minutes on purpose: GitHub delays runs queued at :00 and :30. The second and third are retries
+    # in case GitHub skips a run; they stop early once today's scan exists.
+    - cron: "37 13 * * 1-5"
+    - cron: "22 14 * * 1-5"
+    - cron: "7 15 * * 1-5"
   push:
     branches: [main]
   workflow_dispatch:
@@ -41,8 +42,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
-      - run: python test_scan.py && node test_sim.js && python scan.py
+      - run: pip install -r requirements.txt playwright
+      - name: Unit checks
+        run: python test_scan.py && node test_sim.js
+      - name: Scan the Nifty 500
+        run: python scan.py
+      - name: Browser checks of the built site (desktop and phone)
+        run: python -m playwright install --with-deps chromium && python test_site.py
       - name: Commit the day's matches
         run: |
           git config user.name "vivekkumarq"
