@@ -23,6 +23,8 @@ jobs:
       deployment: false
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main  # the newest commit: a run that waited in a queue or on the timer must not act on old data
       - id: check
         run: python3 freshness.py --check
       - name: Start the scan
