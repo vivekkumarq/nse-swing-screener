@@ -1,7 +1,8 @@
 'use strict';
 /* =========================================================================
    NSE Swing Screener: page logic.
-   Data: data/version.json names the current build; every other data file is loaded for that one build.
+   Data: data/version.json names the current build, and every data file carries that build id; the page only ever
+   shows files whose ids match (see the loader in index.html).
    ========================================================================= */
 
 /* ---------- helpers ---------- */

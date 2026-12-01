@@ -84,7 +84,7 @@ flowchart LR
 - **A day counts only when it's finished.** `scan.py` ignores today's bar until NSE has published today's official file. A run during market hours can never show half-finished intraday prices.
 - **History is recorded only from trustworthy data:** the day must be verified by NSE, or Yahoo alone must cover 95% of stocks.
 - **One build at a time.** Every update writes `data/version.json` last.
-  - The page reads it first, then loads every data file for that one build (`?v=<build>`). It can never mix files from two updates, and the 10-minute CDN cache can't serve a stale mix.
+  - Every data file also carries its build id. The page loads `version.json` and the data in parallel (revalidated, so never stale) and checks that all the ids match. If a deploy landed mid-load, it fetches exactly that build again (`?v=<build>`), so it can never show files from two updates.
   - The code is stamped with a hash of its own content, so a page always runs code and data from the same release.
 - **Open pages update themselves.** The page checks `version.json` every 2 minutes and whenever you return to the tab.
   - New data is swapped in place, keeping your section and open setup. New code reloads the page once.
