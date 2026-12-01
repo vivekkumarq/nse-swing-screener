@@ -15,6 +15,7 @@ import re
 import sys
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -173,11 +174,28 @@ def load_universe():
     return pd.read_csv(UNIVERSE), "committed copy"
 
 
+def fetch_nse(url, tries=3):
+    """fetch() with retries: NSE's archive sometimes times out or briefly refuses cloud IPs. A 404 (no file
+    for that date: a holiday, or not published yet) is final. Failures other than 404 are logged."""
+    for attempt in range(tries):
+        try:
+            return fetch(url)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                raise
+            last = e
+        except Exception as e:
+            last = e
+        time.sleep(3 * (attempt + 1))
+    print(f"NSE unreachable after {tries} tries ({type(last).__name__}: {last}): {url}")
+    raise last
+
+
 def nse_stocks(day):
     """NSE's official end-of-day file (bhavcopy) for one date: {symbol: [open, high, low, close, volume]},
     or None when there is none (holiday, weekend, not published yet, or NSE unreachable)."""
     try:
-        z = zipfile.ZipFile(io.BytesIO(fetch(NSE_BHAV_URL.format(day))))
+        z = zipfile.ZipFile(io.BytesIO(fetch_nse(NSE_BHAV_URL.format(day))))
         rows = pd.read_csv(z.open(z.namelist()[0]))
     except Exception:
         return None
@@ -188,7 +206,7 @@ def nse_stocks(day):
 def nse_nifty(day):
     """Nifty 50 open/high/low/close/volume for one date from NSE's index close file, or None."""
     try:
-        rows = pd.read_csv(io.BytesIO(fetch(NSE_INDEX_URL.format(day))))
+        rows = pd.read_csv(io.BytesIO(fetch_nse(NSE_INDEX_URL.format(day))))
         r = rows[rows["Index Name"].str.strip().str.lower() == "nifty 50"].iloc[0]
         return [float(r["Open Index Value"]), float(r["High Index Value"]), float(r["Low Index Value"]),
                 float(r["Closing Index Value"]), float(r["Volume"])]
@@ -474,8 +492,13 @@ def main():
 
     day = str(bar_date.date())
     hist = HISTORY / f"{day}.json"
-    if not hist.exists():  # record what the site showed that day, once
+    # Record a day once, and only from trustworthy data: verified by NSE, or Yahoo alone covering 95% of
+    # stocks. Otherwise a later run (with NSE reachable, or Yahoo caught up) records it.
+    with_bar = sum(df.index[-1] == bar_date for df in frames.values())
+    trusted = nse["latest"] == day or with_bar >= 0.95 * len(frames)
+    if trusted and not hist.exists():
         write_json(hist, {"date": day, "matches": [{k: m[k] for k in ("sym", "setup", "entry", "stop", "target")} for m in matches]})
+    recorded = hist.exists()
 
     regime = None
     if nifty is not None and len(nifty) > WARMUP:
@@ -497,6 +520,7 @@ def main():
         "coverage": {"universe": len(uni), "requested": len(symbols), "downloaded": downloaded, "scanned": len(market),
                      "missing": sorted(s for s in symbols if s + ".NS" not in frames)[:40]},
         "nse": nse,
+        "recorded": recorded,
         "news": news_report,
         "run": {k: os.environ.get(v) for k, v in
                 (("id", "GITHUB_RUN_ID"), ("repo", "GITHUB_REPOSITORY"), ("event", "GITHUB_EVENT_NAME"), ("sha", "GITHUB_SHA"))},
@@ -510,7 +534,8 @@ def main():
     write_json(SITE_DATA / "track.json", track)
     print(f"{day}: {len(market)} stocks scanned, {len(matches)} setups matched; NSE {nse['latest']}: "
           f"{nse['matched']}/{nse['checked']} closes matched, {nse['filled']} bars filled; "
-          f"{news_report['headlines']} headlines; timings {timings}")
+          f"{news_report['headlines']} headlines; {'recorded' if recorded else 'NOT recorded (data not trustworthy yet)'}; "
+          f"timings {timings}")
 
 
 if __name__ == "__main__":
