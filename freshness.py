@@ -23,7 +23,8 @@ CODE = ["index.html", "style.css", "app.js", "sim.js", "sim-worker.js"]
 
 def code_version(root=os.path.join(os.path.dirname(os.path.abspath(__file__)), "site")):
     """Hash of the site's code (not its data): the version stamped into the page and into version.json."""
-    return hashlib.sha256(b"".join(open(os.path.join(root, n), "rb").read() for n in CODE)).hexdigest()[:12]
+    data = b"".join(open(os.path.join(root, n), "rb").read() for n in CODE).replace(b"\r\n", b"\n")  # same on Windows and CI
+    return hashlib.sha256(data).hexdigest()[:12]
 
 
 def http_ok(url, tries=3):
