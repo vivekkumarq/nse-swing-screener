@@ -3,8 +3,9 @@ on:
   schedule:
     # Every 30 minutes, Monday to Saturday. GitHub's scheduler is best-effort (runs can start hours late or
     # be dropped), so nothing depends on any single run: each one asks freshness.py whether NSE has published
-    # a trading day the live site does not show yet, or whether the site is still unverified, and only then
-    # updates. Odd minutes on purpose: GitHub delays runs queued at :00 and :30 the most.
+    # a trading day the live site does not show yet, whether the site is still unverified, or whether it runs
+    # older code than the repository (a failed deploy), and only then updates.
+    # Odd minutes on purpose: GitHub delays runs queued at :00 and :30 the most.
     - cron: "17,47 * * * 1-6"
   push:
     branches: [main]
@@ -42,7 +43,7 @@ jobs:
       - name: Unit checks
         run: python test_scan.py && python test_freshness.py && node test_sim.js
       - name: Version the site code by its content (changes only when the code changes, not with each day's data)
-        run: echo "APP_VERSION=$(cat site/index.html site/style.css site/app.js site/sim.js site/sim-worker.js | sha256sum | cut -c1-12)" >> "$GITHUB_ENV"
+        run: echo "APP_VERSION=$(python -c 'import freshness; print(freshness.code_version())')" >> "$GITHUB_ENV"
       - name: Scan the Nifty 500
         run: python scan.py
       - name: Stamp the code version into the page, so browsers never mix old code with new data

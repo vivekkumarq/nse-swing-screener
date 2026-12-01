@@ -78,9 +78,9 @@ flowchart LR
 ### How it stays fresh and in sync
 
 - **Updates follow the data, not the clock.** GitHub's free scheduler is best-effort: on 30 Nov 2026 it started the evening run 14½ hours late and skipped its retries. So nothing depends on any one run.
-  - Every 30 minutes (Monday–Saturday) `freshness.py` asks NSE for its newest end-of-day file and reads the trading day the live site shows.
-  - If NSE is ahead, or the site's newest day is not yet verified against NSE, the full update runs. Otherwise the check ends in seconds.
-  - A delayed or dropped run is caught up by the next check.
+  - Every 30 minutes (Monday–Saturday) `freshness.py` asks NSE for its newest end-of-day file and reads the trading day and code version the live site shows.
+  - If NSE is ahead, the site's newest day is not yet verified against NSE, or the site runs older code than the repository, the full update runs. Otherwise the check ends in seconds.
+  - A delayed or dropped run, or a deploy that GitHub fails to publish, is caught up by the next check.
 - **A day counts only when it's finished.** `scan.py` ignores today's bar until NSE has published today's official file. A run during market hours can never show half-finished intraday prices.
 - **History is recorded only from trustworthy data:** the day must be verified by NSE, or Yahoo alone must cover 95% of stocks.
 - **One build at a time.** Every update writes `data/version.json` last.
@@ -133,7 +133,7 @@ The same exit function decides the backtest, the Monte Carlo and the track recor
 | Check | What it covers |
 |---|---|
 | `test_scan.py` | Exit logic (target, stop, same-day touch, gap fills, time exit), Monte Carlo odds on known paths, the NSE merge (fill, check, correct), headline tone, event tags and company names |
-| `test_freshness.py` | The update decision: NSE ahead of the site, in sync, unverified, NSE unreachable morning and evening, weekends |
+| `test_freshness.py` | The update decision: NSE ahead of the site, in sync, unverified, older code live, NSE unreachable morning and evening, weekends |
 | `test_sim.js` | The browser simulation: symmetric odds, rising paths, gap fills, determinism, fan percentiles and histogram |
 | `test_site.py` | Playwright drives the built site on a desktop and on a phone (dark, reduced motion): every section, cards and table views, the detail panel and its navigation, watchlist, filters, sorting, CSV, simulations, error messages, the command palette, keyboard shortcuts, all 12 themes, all 10 typefaces and every display option, at normal and 140% text and on a 360px phone. It also checks that the page shows exactly the build `version.json` names, and that a new build is picked up while the page is open. Fails on any JavaScript error or sideways scrolling. |
 
@@ -145,7 +145,7 @@ All three run in GitHub Actions before anything is published.
 |---|---|
 | `scan.py` | Download, NSE verification, indicators, setups, backtest, Monte Carlo, news, track record, JSON |
 | `site/index.html`, `site/app.js`, `site/style.css` | The website |
-| `freshness.py` | Decides every 30 minutes whether the live site is behind NSE |
+| `freshness.py` | Decides every 30 minutes whether the live site is behind NSE or runs older code; also defines the code version |
 | `site/sim.js`, `site/sim-worker.js` | The simulation used by the browser, run in a background worker |
 | `site/vendor/` | TradingView Lightweight Charts (Apache-2.0), served from the site itself |
 | `data/history/` | One file per trading day with the matches the site showed |
