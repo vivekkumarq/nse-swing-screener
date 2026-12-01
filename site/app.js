@@ -19,6 +19,7 @@ const compactFmt = new Intl.NumberFormat('en-IN', { notation: 'compact', maximum
 const compact = (v) => compactFmt.format(v);
 const mean = (a) => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 const round2 = (v) => Math.round(v * 100) / 100;
+const px = (v) => inr(v, v >= 10000 ? 0 : 2); // compact prices for small boxes: no paise above ₹10,000
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const cssVar = (k) => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 const rootPx = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -621,7 +622,7 @@ function setupCard(m, rank = 0) {
         <div><span>RSI</span><b>${m.rsi}</b></div>
       </div>
     </div>
-    <div class="lv"><div class="l-entry"><span>Entry</span><b>${inr(m.entry)}</b></div><div class="l-stop"><span>Stop ${signed(m.stop / m.entry - 1)}</span><b>${inr(m.stop)}</b></div><div class="l-target"><span>Target ${signed(m.target / m.entry - 1)}</span><b>${inr(m.target)}</b></div></div>
+    <div class="lv"><div class="l-entry"><span>Entry</span><b>${px(m.entry)}</b></div><div class="l-stop"><span>Stop ${signed(m.stop / m.entry - 1)}</span><b>${px(m.stop)}</b></div><div class="l-target"><span>Target ${signed(m.target / m.entry - 1)}</span><b>${px(m.target)}</b></div></div>
     <div class="scard-foot">${newsLine(m)}</div>
   </div>`;
 }
