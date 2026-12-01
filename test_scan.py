@@ -4,7 +4,8 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
-from scan import COST, MAX_DAYS, company_query, exit_outcome, headline_events, headline_tone, merge_official, monte_carlo
+from scan import (COST, IST, MAX_DAYS, company_query, drop_unfinished_day, exit_outcome, headline_events,
+                  headline_tone, merge_official, monte_carlo)
 
 flat = np.full(MAX_DAYS, 100.0)
 
@@ -72,6 +73,19 @@ frames = {"AAA.NS": yahoo([100.0, 101.0]), "BBB.NS": yahoo([50.0, 55.0])}
 rep = merge_official(frames, official[:1])                            # newest day present in Yahoo: checked
 assert rep["checked"] == 2 and rep["matched"] == 1 and rep["corrected"] == [["BBB", 55.0, 50.0]], rep
 assert frames["BBB.NS"].Close.iloc[-1] == 50.0                        # NSE's close wins
+
+# A half-finished day (run during market hours, before NSE's file for today exists) is dropped.
+days = pd.to_datetime(["2026-11-30", "2026-12-01"])
+fresh = lambda: {"AAA.NS": pd.DataFrame({"Close": [100.0, 101.0]}, index=days), "^NSEI": pd.DataFrame({"Close": [1.0, 2.0]}, index=days)}
+morning, evening = dt.datetime(2026, 12, 1, 9, 41, tzinfo=IST), dt.datetime(2026, 12, 1, 19, 7, tzinfo=IST)
+f = fresh()
+assert drop_unfinished_day(f, {dt.date(2026, 11, 30)}, morning) == "2026-12-01"
+assert all(x.index[-1] == pd.Timestamp("2026-11-30") for x in f.values())
+f = fresh()                                                           # NSE has published today: keep it
+assert drop_unfinished_day(f, {dt.date(2026, 11, 30), dt.date(2026, 12, 1)}, evening) is None and len(f["AAA.NS"]) == 2
+f = fresh()                                                           # NSE unreachable: keep today after 4 PM only
+assert drop_unfinished_day(f, set(), evening) is None and len(f["AAA.NS"]) == 2
+assert drop_unfinished_day(f, set(), morning) == "2026-12-01"
 
 # Headline tags.
 assert headline_tone("MCX share price rises 7% as gold rebounds") == 1

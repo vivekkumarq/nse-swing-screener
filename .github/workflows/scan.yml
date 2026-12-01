@@ -2,11 +2,14 @@ name: scan
 on:
   schedule:
     # Weekdays at 19:07 IST, after NSE publishes its official end-of-day files (around 18:00-19:00 IST).
-    # Odd minutes on purpose: GitHub delays runs queued at :00 and :30. The second and third are retries
-    # in case GitHub skips a run; they stop early once today's scan exists.
+    # Odd minutes on purpose: GitHub delays runs queued at :00 and :30. The rest are retries up to 23:37 IST
+    # in case GitHub skips or badly delays a run; they stop early once today's scan exists. A run that still
+    # starts the next morning is safe: scan.py ignores a trading day until NSE has published its file.
     - cron: "37 13 * * 1-5"
     - cron: "22 14 * * 1-5"
     - cron: "7 15 * * 1-5"
+    - cron: "37 16 * * 1-5"
+    - cron: "7 18 * * 1-5"
   push:
     branches: [main]
   workflow_dispatch:

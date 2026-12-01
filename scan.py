@@ -237,6 +237,23 @@ def merge_official(frames, official, nifty_official=None, tolerance=0.005):
     return report
 
 
+def drop_unfinished_day(frames, official_days, now):
+    """Remove today's bar until NSE has published today's official file. A run that starts during market
+    hours (GitHub can start the evening run many hours late) would otherwise treat Yahoo's half-finished
+    intraday bar as a full day. If NSE is unreachable altogether, today's bar is kept after 4 PM IST.
+    Returns the date dropped, or None."""
+    today = now.date()
+    if today in official_days or (not official_days and now.hour >= 16):
+        return None
+    cut = pd.Timestamp(today)
+    dropped = False
+    for t, x in frames.items():
+        if len(x) and x.index[-1] >= cut:
+            frames[t] = x[x.index < cut]
+            dropped = True
+    return str(today) if dropped else None
+
+
 POSITIVE = set("""surge surges surged surging soar soars soared soaring jump jumps jumped rally rallies rallied rallying gain
 gains gained gaining rise rises upside
 rose climb climbs climbed higher record beat beats upgrade upgrades upgraded bullish strong growth wins win won bags
@@ -394,6 +411,7 @@ def main():
     official = [(d, b) for d, b in zip(days, stock_files) if b]
     nifty_official = [(d, b) for d, b in zip(days, index_files) if b]
     nse = merge_official(frames, official, nifty_official)
+    nse["droppedPartial"] = drop_unfinished_day(frames, {d for d, _ in official}, dt.datetime.now(IST))
     t = lap("nse", t)
 
     nifty = frames.pop("^NSEI", None)

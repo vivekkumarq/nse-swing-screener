@@ -79,7 +79,7 @@ flowchart LR
 - **Source.** Yahoo Finance is free but sometimes late or wrong for Indian stocks. Its bar for 27 Nov 2026, for example, arrived empty. That is why every run cross-checks against NSE's official files and corrects to them.
 - **Shown on the site.** The header chip says **Verified with NSE** when every price for the latest trading day matches, or comes from, NSE's own file. The Guide tab shows the exact counts.
 - **End-of-day only.** It is not live: it updates once per trading day after NSE publishes its files (about 6–7 PM IST).
-- **Timing.** GitHub's free scheduler can start a run a few hours late. The site always shows when the data was fetched.
+- **Timing.** GitHub's free scheduler can start a run hours late, so the workflow retries until about 11:30 PM IST. A trading day is only used once NSE has published its official file, so a run that starts during the next day's market hours never shows half-finished intraday prices. The site always shows when the data was fetched.
 - **Bad days don't publish.** A run is refused if fewer than 80% of stocks download.
 
 ## Rules
