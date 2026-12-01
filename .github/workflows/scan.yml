@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.redeploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -62,4 +62,10 @@ jobs:
         with:
           path: site
       - id: deploy
+        uses: actions/deploy-pages@v5
+        continue-on-error: true  # GitHub sometimes cannot see the uploaded build for a moment ("No artifacts named github-pages")
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 90
+      - id: redeploy
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5

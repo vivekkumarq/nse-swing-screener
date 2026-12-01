@@ -4,12 +4,14 @@ The site is updated when the live data is behind the newest trading day NSE has 
 data is not yet verified against NSE, or when the live site runs older code than the repository (a deploy
 that failed). Updates are driven by the state of the site, not by the clock, so a run that GitHub delays,
 drops or fails to deploy is simply caught up by the next check.
-Prints the reasoning; writes run=true/false to $GITHUB_OUTPUT when it is set.
+Prints the reasoning; writes run=true/false to $GITHUB_OUTPUT when it is set. A push or manual run always
+updates, unless --check is given (the clock workflow uses it to decide on the site's state alone).
 """
 import datetime as dt
 import hashlib
 import json
 import os
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -98,7 +100,7 @@ def decide(now, nse_day, live, code=None):
 
 if __name__ == "__main__":
     now = dt.datetime.now(IST)
-    if os.environ.get("GITHUB_EVENT_NAME", "schedule") != "schedule":
+    if os.environ.get("GITHUB_EVENT_NAME", "schedule") != "schedule" and "--check" not in sys.argv:
         run, why = True, "manual or push run"
     else:
         run, why = decide(now, latest_nse_day(now), live_state(), code_version())

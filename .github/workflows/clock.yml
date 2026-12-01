@@ -1,0 +1,36 @@
+name: clock
+# GitHub's own scheduler is best-effort: on 30 Nov and 1 Dec 2026 it started scheduled runs in every repo on
+# this account about 14 hours late. So this workflow keeps its own time. Each run waits 30 minutes on the
+# `clock` environment's wait timer (no runner is used while waiting), asks freshness.py whether the live site
+# is behind NSE, unverified or running older code, starts the scan if so, and then starts the next run.
+# The cron only restarts the chain if it ever stops; when two chains overlap, only the newest continues.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7 */2 * * *"
+permissions:
+  actions: write
+  contents: read
+env:
+  SITE_URL: https://nseswingscreener.duckdns.org
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    environment:
+      name: clock  # its wait timer (30 minutes) is the clock's interval
+      deployment: false
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        run: python3 freshness.py --check
+      - name: Start the scan
+        if: steps.check.outputs.run == 'true'
+        run: gh workflow run scan.yml
+      - name: Start the next tick, unless a newer one is already waiting
+        if: always()
+        run: |
+          newer=$(gh run list --workflow clock.yml --limit 20 --json databaseId,status \
+            --jq "[.[] | select(.status != \"completed\" and .databaseId > ${GITHUB_RUN_ID})] | length")
+          if [ "$newer" = 0 ]; then gh workflow run clock.yml; else echo "a newer tick is waiting; this chain ends here"; fi
