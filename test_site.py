@@ -64,7 +64,7 @@ def run(page, label, mobile):
     expect(page.locator("#today-head h2")).to_be_visible()
     check(page.locator("#today-kpis .kpi").count() == 4, "four KPI tiles on Today")
     cards = page.locator("#today-cards .scard")
-    check(cards.count() == len(S["matches"]), "one card per match")
+    expect(cards).to_have_count(len(S["matches"]))  # cards arrive in idle-time batches
     check(page.evaluate("typeof LightweightCharts") == "undefined", "chart library not loaded before a chart is needed")
     no_sideways_scroll(page, f"{label} today")
     if S["matches"]:

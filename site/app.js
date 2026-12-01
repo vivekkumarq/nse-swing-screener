@@ -15,8 +15,8 @@ const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '');
 const signed = (v, d = 1) => (v == null ? '–' : sign(v) + Math.abs(v * 100).toFixed(d) + '%');
 const fmtR = (v) => (v == null ? '–' : sign(v) + Math.abs(v).toFixed(2) + 'R');
 const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
-const compactFmt = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
-const compact = (v) => compactFmt.format(v);
+let compactFmt = null; // created on first use: building it loads locale data, which is slow on phones
+const compact = (v) => (compactFmt ||= new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 })).format(v);
 const mean = (a) => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 const round2 = (v) => Math.round(v * 100) / 100;
 const px = (v) => inr(v, v >= 10000 ? 0 : 2); // compact prices for small boxes: no paise above ₹10,000
@@ -193,20 +193,10 @@ async function copyLink() {
 }
 
 const FMT = { int: (v) => Math.round(v).toLocaleString('en-IN'), pct: (v) => pct(v), r: (v) => fmtR(v), inr: (v) => inr(v) };
-// Numbers in KPI tiles count up from zero when they appear (skipped with reduced motion).
-function countUp(root) {
-  if (!motionOn()) return;
-  for (const el of $$('[data-count]', root)) {
-    const target = +el.dataset.count, fmt = FMT[el.dataset.fmt] || FMT.int, start = performance.now(), dur = 650;
-    const step = (now) => {
-      const t = Math.min(1, (now - start) / dur), eased = 1 - (1 - t) ** 3;
-      el.textContent = fmt(target * eased);
-      if (t < 1) requestAnimationFrame(step); else el.textContent = fmt(target);
-    };
-    requestAnimationFrame(step);
-  }
-}
-const num = (n, fmt = 'int', extra = '') => `<span data-count="${n}" data-fmt="${fmt}">${FMT[fmt](n)}</span>${extra}`;
+// KPI numbers are written once. (An animated count-up changed text every frame, and each change forced a
+// full-page layout: a measurable stutter on phones.)
+const countUp = () => {};
+const num = (n, fmt = 'int', extra = '') => `${FMT[fmt](n)}${extra}`;
 
 /* ---------- charts: the library loads only when a chart is first needed ---------- */
 let chartsLib = null;
@@ -527,7 +517,7 @@ function renderSideWatch() {
 }
 
 function renderTicker() {
-  const movers = M.filter((x) => x.d1 != null).sort((a, b) => Math.abs(b.d1) - Math.abs(a.d1)).slice(0, 24).sort((a, b) => b.d1 - a.d1);
+  const movers = M.filter((x) => x.d1 != null).sort((a, b) => Math.abs(b.d1) - Math.abs(a.d1)).slice(0, 16).sort((a, b) => b.d1 - a.d1);
   const r = S.regime;
   const one = (dup) => {
     const a = dup ? ' aria-hidden="true" tabindex="-1"' : '';
@@ -584,9 +574,9 @@ RENDER.today = () => {
     </div>`;
   $('#start').hidden = !!localStorage.getItem('introSeen');
   renderTodayKpis();
-  renderPicks();
   syncTodayControls();
-  renderTodayList();
+  // Let the header and summary paint first; the cards follow on the next frame.
+  requestAnimationFrame(() => setTimeout(() => { renderPicks(); renderTodayList(); markSelected(); }, 0));
 };
 
 function renderTodayKpis() {
@@ -658,7 +648,7 @@ function renderTodayList() {
   const rows = todayRows(), cards = prefs.view !== 'table';
   $('#today-cards').hidden = !cards || !rows.length;
   $('#today-table').hidden = cards || !rows.length;
-  if (cards) $('#today-cards').innerHTML = rows.map((m) => setupCard(m)).join('');
+  if (cards) renderCardsInBatches(rows);
   else {
     $('#t-today tbody').innerHTML = rows.map(rowToday).join('');
     markSort($('#t-today'), st.today);
@@ -668,6 +658,21 @@ function renderTodayList() {
   empty.textContent = S.matches.length
     ? 'No setups match these filters.'
     : `No Nifty 500 stock matched either setup on ${fmtShort(S.barDate)}. Quiet days are normal; the Market section still shows what moved.`;
+}
+
+// The first cards paint at once; the rest are added in small batches when the browser is idle, so the page
+// becomes visible and responsive before every card is built.
+let cardJob = 0;
+function renderCardsInBatches(rows) {
+  const box = $('#today-cards'), job = ++cardJob, first = 8, size = 8;
+  box.innerHTML = rows.slice(0, first).map((m) => setupCard(m)).join('');
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 32));
+  const more = (from) => idle(() => {
+    if (job !== cardJob || from >= rows.length) return;
+    box.insertAdjacentHTML('beforeend', rows.slice(from, from + size).map((m) => setupCard(m)).join(''));
+    more(from + size);
+  });
+  more(first);
 }
 
 function setView(v) {
