@@ -54,7 +54,7 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 flowchart LR
     Y[Yahoo Finance<br>5 years of daily prices] --> S
     N[NSE official files<br>bhavcopy + index closes] -->|verify and fill<br>the latest days| S
-    F[freshness.py every 30 min<br>is NSE ahead of the site?] -->|yes| S
+    F[clock: freshness.py every 30 min<br>is the site behind NSE?] -->|yes| S
     S[scan.py on GitHub Actions] --> G[Google News<br>headlines for each match]
     G --> J[JSON files]
     S --> J
@@ -77,10 +77,11 @@ flowchart LR
 
 ### How it stays fresh and in sync
 
-- **Updates follow the data, not the clock.** GitHub's free scheduler is best-effort: on 30 Nov 2026 it started the evening run 14½ hours late and skipped its retries. So nothing depends on any one run.
-  - Every 30 minutes (Monday–Saturday) `freshness.py` asks NSE for its newest end-of-day file and reads the trading day and code version the live site shows.
+- **Updates follow the data, and the site keeps its own clock.** GitHub's free scheduler is best-effort: on 30 Nov and 1 Dec 2026 it started scheduled runs about 14 hours late. So the site does not depend on it.
+  - The `clock` workflow waits 30 minutes on an environment wait timer (no runner is held while waiting), runs the check, then starts its own next run. GitHub's cron only restarts this chain if it ever stops, and if two chains overlap only the newest continues.
+  - Each check runs `freshness.py`, which asks NSE for its newest end-of-day file and reads the trading day and code version the live site shows.
   - If NSE is ahead, the site's newest day is not yet verified against NSE, or the site runs older code than the repository, the full update runs. Otherwise the check ends in seconds.
-  - A delayed or dropped run, or a deploy that GitHub fails to publish, is caught up by the next check.
+  - A delayed or dropped run, or a deploy that GitHub fails to publish, is caught up by the next check. The deploy also retries once by itself after 90 seconds.
 - **A day counts only when it's finished.** `scan.py` ignores today's bar until NSE has published today's official file. A run during market hours can never show half-finished intraday prices.
 - **History is recorded only from trustworthy data:** the day must be verified by NSE, or Yahoo alone must cover 95% of stocks.
 - **One build at a time.** Every update writes `data/version.json` last.
@@ -145,7 +146,8 @@ All three run in GitHub Actions before anything is published.
 |---|---|
 | `scan.py` | Download, NSE verification, indicators, setups, backtest, Monte Carlo, news, track record, JSON |
 | `site/index.html`, `site/app.js`, `site/style.css` | The website |
-| `freshness.py` | Decides every 30 minutes whether the live site is behind NSE or runs older code; also defines the code version |
+| `freshness.py` | Decides whether the live site is behind NSE or runs older code; also defines the code version |
+| `.github/workflows/clock.yml` | The self-restarting 30-minute clock that runs `freshness.py` and starts the scan |
 | `site/sim.js`, `site/sim-worker.js` | The simulation used by the browser, run in a background worker |
 | `site/vendor/` | TradingView Lightweight Charts (Apache-2.0), served from the site itself |
 | `data/history/` | One file per trading day with the matches the site showed |
