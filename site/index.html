@@ -11,17 +11,25 @@
 <meta property="og:description" content="Nifty 500 swing setups with backtests, 10,000-path simulations, news and a public track record. Educational, not advice.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <script>
-  // 1) Start downloading this build's data at once, in parallel with the styles and scripts.
-  //    version.json is always fetched fresh; every data file is then fetched for that one build, so the page
-  //    can never mix files from two different updates, and the browser may cache them safely.
-  window.__boot = fetch('data/version.json?t=' + Date.now(), { cache: 'no-store' })
-    .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
-    .then(function (v) {
-      var q = v ? '?v=' + encodeURIComponent(v.build) : '?t=' + Date.now();
-      return Promise.all(['setups', 'market', 'track'].map(function (n) {
-        return fetch('data/' + n + '.json' + q).then(function (r) { if (!r.ok) throw new Error(n + '.json (' + r.status + ')'); return r.json(); });
-      })).then(function (d) { return { v: v, s: d[0], m: d[1], t: d[2] }; });
+  // 1) Start downloading the data at once, in parallel with version.json, the styles and the scripts.
+  //    Data files are revalidated (never stale) and each carries its build id; if they do not all match
+  //    version.json (a deploy landed mid-load), exactly that build is fetched again. No mixed data, no extra wait.
+  (function () {
+    var files = ['setups', 'market', 'track'];
+    var getAll = function (q, opts) {
+      return Promise.all(files.map(function (n) {
+        return fetch('data/' + n + '.json' + q, opts).then(function (r) { if (!r.ok) throw new Error(n + '.json (' + r.status + ')'); return r.json(); });
+      }));
+    };
+    var version = fetch('data/version.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    window.__boot = Promise.all([version, getAll('', { cache: 'no-cache' })]).then(function (x) {
+      var v = x[0], d = x[1];
+      var stale = v && ((d[0].meta || {}).build !== v.build || d[2].build !== v.build);
+      if (!stale) return { v: v, s: d[0], m: d[1], t: d[2] };
+      return getAll('?v=' + encodeURIComponent(v.build)).then(function (e) { return { v: v, s: e[0], m: e[1], t: e[2] }; });
     });
+  })();
   // 2) Apply saved display settings before first paint: no flash of the wrong theme, font or size.
   (function () {
     var p = {};

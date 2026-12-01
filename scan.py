@@ -509,10 +509,15 @@ def main():
 
     track = grade_history(frames)
     timings["total"] = round(time.perf_counter() - started, 1)
+    # One id for this update, written into every data file, so the page can prove they belong together.
+    build = (f"{os.environ['GITHUB_RUN_ID']}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}" if os.environ.get("GITHUB_RUN_ID")
+             else dt.datetime.now(dt.timezone.utc).strftime("local-%Y%m%d%H%M%S"))
+    track["build"] = build
     import yfinance
     meta = {
         "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "barDate": day,
+        "build": build,
         "timings": timings,
         "sources": {"prices": f"Yahoo Finance daily bars (yfinance {yfinance.__version__}), split- and dividend-adjusted",
                     "official": "NSE end-of-day bhavcopy and index close files", "news": "Google News search (RSS)",
@@ -535,8 +540,7 @@ def main():
     # Written last: the page reads this first, then loads every data file of this one build together, so it
     # never mixes files from two runs, and an open page notices new builds and refreshes itself.
     write_json(SITE_DATA / "version.json", {
-        "build": f"{os.environ['GITHUB_RUN_ID']}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}" if os.environ.get("GITHUB_RUN_ID")
-                 else dt.datetime.now(dt.timezone.utc).strftime("local-%Y%m%d%H%M%S"),
+        "build": build,
         "app": os.environ.get("APP_VERSION") or "local",
         "barDate": day, "generated": meta["generated"], "verified": nse["latest"] == day,
     })
