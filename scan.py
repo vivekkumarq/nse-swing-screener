@@ -532,6 +532,14 @@ def main():
     })
     write_json(SITE_DATA / "market.json", market)
     write_json(SITE_DATA / "track.json", track)
+    # Written last: the page reads this first, then loads every data file of this one build together, so it
+    # never mixes files from two runs, and an open page notices new builds and refreshes itself.
+    write_json(SITE_DATA / "version.json", {
+        "build": f"{os.environ['GITHUB_RUN_ID']}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}" if os.environ.get("GITHUB_RUN_ID")
+                 else dt.datetime.now(dt.timezone.utc).strftime("local-%Y%m%d%H%M%S"),
+        "app": os.environ.get("APP_VERSION") or "local",
+        "barDate": day, "generated": meta["generated"], "verified": nse["latest"] == day,
+    })
     print(f"{day}: {len(market)} stocks scanned, {len(matches)} setups matched; NSE {nse['latest']}: "
           f"{nse['matched']}/{nse['checked']} closes matched, {nse['filled']} bars filled; "
           f"{news_report['headlines']} headlines; {'recorded' if recorded else 'NOT recorded (data not trustworthy yet)'}; "

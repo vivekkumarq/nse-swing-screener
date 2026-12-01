@@ -21,17 +21,18 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 
 | Tab | What it shows |
 |---|---|
-| **Today's setups** | A summary of the day with a market-breadth gauge, then every match with its levels, simulated odds, backtest, 60-day sparkline and headline count. Filter by setup, sector, thin evidence or watchlist, sort any column, export CSV. Opening a match shows a candlestick chart with EMA 20/50/200 and volume, the rules it passed with their values, the odds breakdown, every past trade and the latest headlines. |
-| **Market** | Nifty 50, advancers and decliners, stocks above their 50- and 200-day EMA, 52-week highs and lows, a sector heatmap for 1 day, week, month or year, top gainers and losers, market headlines, and a sortable table of all Nifty 500 stocks. |
+| **Today's setups** | A summary of the day, KPI tiles with a market-breadth gauge, the three setups with the strongest simulated edge, then every match as a card (odds ring, 60-day sparkline, levels, backtest, headline count) or as a table. Filter by setup, sector, thin evidence or watchlist, sort, export CSV. Opening a match slides in a detail panel: candlestick chart with EMA 20/50/200 and volume, the rules it passed with their values, the odds breakdown, every past trade and the latest headlines, with next/previous navigation. |
+| **Market** | Nifty 50, advancers and decliners, stocks above their 50- and 200-day EMA, 52-week highs and lows, a sector treemap (size = number of stocks, colour = average return) for 1 day, week, month or year, top gainers and losers, market headlines, and a sortable table of all Nifty 500 stocks. |
 | **Check a trade** | Your own entry, invalidation and target on any Nifty 500 stock, run through 10,000 simulated paths in your browser: a price fan chart, the distribution of results in R, and position sizing from your capital and risk per trade. Every check has a shareable link. |
 | **Track record** | Cumulative result in R, results by setup, and every recorded match with its outcome. |
-| **Guide** | How to start, how it works, **live data status** (when the data was fetched, NSE verification, coverage, news, run time, next scheduled scan and a link to the run log), questions and answers, the algorithms, the rules, a glossary and the disclaimer. |
+| **Guide** | How to start, how it works, **live data status** (when the data was fetched, NSE verification, coverage, news, run time, auto-update status and a link to the run log), questions and answers, the algorithms, the rules, a glossary and the disclaimer. |
 
 **Also:**
 - **Ctrl K** command palette to jump to any stock, sector, tab, theme or typeface.
 - A scrolling ticker of the day's biggest moves.
 - Keyboard shortcuts (press **?**).
-- On phones, an app-style bottom tab bar, with tables that turn into cards.
+- A desktop sidebar with your watchlist and a live data-status card (**Check now** for new data).
+- On phones, an app-style bottom bar, card layouts and a full-screen detail panel.
 
 **Display settings**, all kept in your browser only:
 
@@ -53,11 +54,12 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 flowchart LR
     Y[Yahoo Finance<br>5 years of daily prices] --> S
     N[NSE official files<br>bhavcopy + index closes] -->|verify and fill<br>the latest days| S
-    S[scan.py on GitHub Actions<br>weekdays 7:07 PM IST] --> G[Google News<br>headlines for each match]
+    F[freshness.py every 30 min<br>is NSE ahead of the site?] -->|yes| S
+    S[scan.py on GitHub Actions] --> G[Google News<br>headlines for each match]
     G --> J[JSON files]
     S --> J
-    J --> P[GitHub Pages<br>static site]
-    P --> B[Your browser<br>charts, filters, simulations]
+    J --> P[GitHub Pages<br>static site, one versioned build]
+    P --> B[Your browser<br>checks for new builds every 2 min]
 ```
 
 1. **Download.** `scan.py` downloads 5 years of daily bars for the Nifty 500 (plus the Nifty 50 index) from Yahoo Finance in one threaded batch. Prices are adjusted for splits and dividends. The Nifty 500 list itself comes from NSE.
@@ -73,13 +75,28 @@ flowchart LR
 5. **Record and grade.** Today's matches are saved in `data/history/`, and every earlier match is graded on the bars that followed it.
 6. **Test and publish.** The workflow runs the unit checks and the browser test suite, commits the day's history, and deploys `site/` to GitHub Pages. There is no server and no database.
 
+### How it stays fresh and in sync
+
+- **Updates follow the data, not the clock.** GitHub's free scheduler is best-effort: on 30 Nov 2026 it started the evening run 14½ hours late and skipped its retries. So nothing depends on any one run.
+  - Every 30 minutes (Monday–Saturday) `freshness.py` asks NSE for its newest end-of-day file and reads the trading day the live site shows.
+  - If NSE is ahead, or the site's newest day is not yet verified against NSE, the full update runs. Otherwise the check ends in seconds.
+  - A delayed or dropped run is caught up by the next check.
+- **A day counts only when it's finished.** `scan.py` ignores today's bar until NSE has published today's official file. A run during market hours can never show half-finished intraday prices.
+- **History is recorded only from trustworthy data:** the day must be verified by NSE, or Yahoo alone must cover 95% of stocks.
+- **One build at a time.** Every update writes `data/version.json` last.
+  - The page reads it first, then loads every data file for that one build (`?v=<build>`). It can never mix files from two updates, and the 10-minute CDN cache can't serve a stale mix.
+  - The code is stamped with a hash of its own content, so a page always runs code and data from the same release.
+- **Open pages update themselves.** The page checks `version.json` every 2 minutes and whenever you return to the tab.
+  - New data is swapped in place, keeping your section and open setup. New code reloads the page once.
+  - A banner says when NSE's next file is due.
+
 ### Is the data always correct and up to date?
 
 **It is as correct as free data allows, and the site tells you when it isn't.**
 - **Source.** Yahoo Finance is free but sometimes late or wrong for Indian stocks. Its bar for 27 Nov 2026, for example, arrived empty. That is why every run cross-checks against NSE's official files and corrects to them.
 - **Shown on the site.** The header chip says **Verified with NSE** when every price for the latest trading day matches, or comes from, NSE's own file. The Guide tab shows the exact counts.
 - **End-of-day only.** It is not live: it updates once per trading day after NSE publishes its files (about 6–7 PM IST).
-- **Timing.** GitHub's free scheduler can start a run hours late, so the workflow retries until about 11:30 PM IST. A trading day is only used once NSE has published its official file, so a run that starts during the next day's market hours never shows half-finished intraday prices. The site always shows when the data was fetched.
+- **Timing.** The site updates within about 30 minutes of NSE publishing (see *How it stays fresh and in sync*). It always shows when the data was fetched, and a banner appears when a newer trading day is due.
 - **Bad days don't publish.** A run is refused if fewer than 80% of stocks download.
 
 ## Rules
@@ -105,6 +122,7 @@ Results are in **R**, where 1R is the distance from entry to invalidation. A day
 | Backtest | Only past signal bars, non-overlapping, one shared exit function | O(signals × 20) |
 | Monte Carlo | 10,000 × 20 bootstrap in one NumPy array, exits found with vectorised `argmax` | a few ms per setup |
 | News | 8 Google News searches at a time | ~1 s |
+| Freshness check | A few HEAD requests to NSE and one read of the live site | ~5 s, every 30 min |
 | Track record | Each match graded once, rescaled so later splits can't break it | O(matches × 20) |
 | Browser simulation | The same algorithm in JavaScript (`site/sim.js`) with seeded random numbers | tens of ms |
 
@@ -115,8 +133,9 @@ The same exit function decides the backtest, the Monte Carlo and the track recor
 | Check | What it covers |
 |---|---|
 | `test_scan.py` | Exit logic (target, stop, same-day touch, gap fills, time exit), Monte Carlo odds on known paths, the NSE merge (fill, check, correct), headline tone, event tags and company names |
+| `test_freshness.py` | The update decision: NSE ahead of the site, in sync, unverified, NSE unreachable morning and evening, weekends |
 | `test_sim.js` | The browser simulation: symmetric odds, rising paths, gap fills, determinism, fan percentiles and histogram |
-| `test_site.py` | Playwright drives the built site on a desktop and on a phone (dark, reduced motion): every tab, the detail panel, watchlist, filters, sorting, CSV, simulations, error messages, the command palette, keyboard shortcuts, all 12 themes, all 10 typefaces and every display option, at normal and 140% text. Fails on any JavaScript error or sideways scrolling. |
+| `test_site.py` | Playwright drives the built site on a desktop and on a phone (dark, reduced motion): every section, cards and table views, the detail panel and its navigation, watchlist, filters, sorting, CSV, simulations, error messages, the command palette, keyboard shortcuts, all 12 themes, all 10 typefaces and every display option, at normal and 140% text and on a 360px phone. It also checks that the page shows exactly the build `version.json` names, and that a new build is picked up while the page is open. Fails on any JavaScript error or sideways scrolling. |
 
 All three run in GitHub Actions before anything is published.
 
@@ -126,7 +145,8 @@ All three run in GitHub Actions before anything is published.
 |---|---|
 | `scan.py` | Download, NSE verification, indicators, setups, backtest, Monte Carlo, news, track record, JSON |
 | `site/index.html`, `site/app.js`, `site/style.css` | The website |
-| `site/sim.js` | The simulation used by the browser |
+| `freshness.py` | Decides every 30 minutes whether the live site is behind NSE |
+| `site/sim.js`, `site/sim-worker.js` | The simulation used by the browser, run in a background worker |
 | `site/vendor/` | TradingView Lightweight Charts (Apache-2.0), served from the site itself |
 | `data/history/` | One file per trading day with the matches the site showed |
 | `universe.csv` | Copy of the Nifty 500 list, used if NSE is unreachable |
@@ -138,7 +158,7 @@ All three run in GitHub Actions before anything is published.
 python -m venv .venv
 .venv/Scripts/pip install -r requirements.txt playwright      # .venv/bin/pip on Linux/macOS
 .venv/Scripts/python -m playwright install chromium
-.venv/Scripts/python test_scan.py && node test_sim.js
+.venv/Scripts/python test_scan.py && .venv/Scripts/python test_freshness.py && node test_sim.js
 .venv/Scripts/python scan.py
 .venv/Scripts/python test_site.py
 .venv/Scripts/python -m http.server -d site

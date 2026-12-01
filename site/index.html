@@ -3,16 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="build" content="__BUILD__">
 <title>NSE Swing Screener · Nifty 500 setups, backtests, simulations and news</title>
 <meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, each with a 5-year backtest, 10,000-path Monte Carlo odds, the latest headlines and a public track record. Prices verified against NSE.">
 <meta name="theme-color" content="#f4f6f9">
 <meta property="og:title" content="NSE Swing Screener">
 <meta property="og:description" content="Nifty 500 swing setups with backtests, 10,000-path simulations, news and a public track record. Educational, not advice.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script>
-  // Apply saved display settings before first paint, so there is no flash of the wrong theme, font or size.
+  // 1) Start downloading this build's data at once, in parallel with the styles and scripts.
+  //    version.json is always fetched fresh; every data file is then fetched for that one build, so the page
+  //    can never mix files from two different updates, and the browser may cache them safely.
+  window.__boot = fetch('data/version.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+    .then(function (v) {
+      var q = v ? '?v=' + encodeURIComponent(v.build) : '?t=' + Date.now();
+      return Promise.all(['setups', 'market', 'track'].map(function (n) {
+        return fetch('data/' + n + '.json' + q).then(function (r) { if (!r.ok) throw new Error(n + '.json (' + r.status + ')'); return r.json(); });
+      })).then(function (d) { return { v: v, s: d[0], m: d[1], t: d[2] }; });
+    });
+  // 2) Apply saved display settings before first paint: no flash of the wrong theme, font or size.
   (function () {
     var p = {};
     try { p = JSON.parse(localStorage.getItem('prefs')) || {}; } catch (e) {}
@@ -35,7 +45,9 @@
     }
   })();
 </script>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=__BUILD__">
+<script src="sim.js?v=__BUILD__" defer></script>
+<script src="app.js?v=__BUILD__" defer></script>
 </head>
 <body>
 <div class="loadbar" aria-hidden="true"></div>
@@ -69,176 +81,179 @@
   <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M10 3.5 11.6 8 16 9.6l-4.4 1.6L10 15.7l-1.6-4.5L4 9.6 8.4 8zM17.5 14l.9 2.3 2.3.9-2.3.9-.9 2.3-.9-2.3-2.3-.9 2.3-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></g></symbol>
   <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V5h16v2M12 5v14M9 19h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v3.5h3.5M4 13a8 8 0 0 0 14.6 4.5M20 20v-3.5h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
-
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="top">
-  <div class="wrap bar">
+<div class="app">
+  <aside class="side" aria-label="Navigation">
     <a class="brand" href="#today" aria-label="NSE Swing Screener, today's setups">
-      <img src="icon.svg" alt="" width="30" height="30">
-      <span>NSE Swing <em>Screener</em></span>
+      <img src="icon.svg" alt="" width="34" height="34">
+      <span><b>NSE Swing</b><em>Screener</em></span>
     </a>
-    <div class="status" id="status" aria-live="polite"><span class="chip">Loading the latest scan…</span></div>
-    <div class="actions">
-      <button class="search-btn" id="btn-palette" type="button" title="Search stocks and actions (Ctrl K)"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="label">Search stocks, actions…</span><kbd>Ctrl K</kbd></button>
-      <button class="icon-btn" id="btn-keys" type="button" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="ic"><use href="#i-keys"/></svg></button>
-      <button class="icon-btn" id="btn-theme" type="button" title="Next theme (T)" aria-label="Switch to the next theme"><svg class="ic"><use href="#i-theme"/></svg></button>
-      <button class="icon-btn" id="btn-settings" type="button" title="Display settings (S)" aria-label="Display settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+    <nav class="nav" role="tablist" aria-label="Sections" aria-orientation="vertical">
+      <button role="tab" id="tab-today" aria-controls="today" aria-selected="true" data-tab="today"><svg class="ic" aria-hidden="true"><use href="#i-today"/></svg><span class="full">Today's setups</span><span class="short">Today</span><span class="count" id="count-today"></span></button>
+      <button role="tab" id="tab-market" aria-controls="market" aria-selected="false" tabindex="-1" data-tab="market"><svg class="ic" aria-hidden="true"><use href="#i-market"/></svg><span>Market</span></button>
+      <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" tabindex="-1" data-tab="check"><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg><span class="full">Check a trade</span><span class="short">Simulate</span></button>
+      <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track"><svg class="ic" aria-hidden="true"><use href="#i-trend"/></svg><span class="full">Track record</span><span class="short">Record</span></button>
+      <button role="tab" id="tab-guide" aria-controls="guide" aria-selected="false" tabindex="-1" data-tab="guide"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Guide</span></button>
+    </nav>
+    <div class="side-watch">
+      <h2 class="side-h">Watchlist</h2>
+      <ul id="side-watch"></ul>
     </div>
-  </div>
-  <nav class="wrap tabs" role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-today" aria-controls="today" aria-selected="true" data-tab="today"><svg class="ic" aria-hidden="true"><use href="#i-today"/></svg><span class="full">Today's setups</span><span class="short">Today</span><span class="count" id="count-today"></span></button>
-    <button role="tab" id="tab-market" aria-controls="market" aria-selected="false" tabindex="-1" data-tab="market"><svg class="ic" aria-hidden="true"><use href="#i-market"/></svg><span>Market</span></button>
-    <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" tabindex="-1" data-tab="check"><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg><span class="full">Check a trade</span><span class="short">Simulate</span></button>
-    <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track"><svg class="ic" aria-hidden="true"><use href="#i-trend"/></svg><span class="full">Track record</span><span class="short">Record</span></button>
-    <button role="tab" id="tab-guide" aria-controls="guide" aria-selected="false" tabindex="-1" data-tab="guide"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Guide</span></button>
-  </nav>
-  <div class="ticker" id="ticker" role="region" aria-label="Biggest moves on the last trading day"><div class="ticker-track" id="ticker-track"></div></div>
-</header>
-
-<div class="wrap">
-  <p class="notice" role="note"><strong>Educational screener, not investment advice.</strong> Not SEBI-registered. Levels are outputs of fixed rules, not calls to trade. Past results do not guarantee future returns.</p>
-</div>
-
-<main id="main" class="wrap">
-  <p id="load-error" class="empty" hidden></p>
-
-  <!-- Today's setups -->
-  <section id="today" role="tabpanel" aria-labelledby="tab-today">
-    <div class="hero" id="hero"></div>
-    <div class="start" id="start" hidden>
-      <span class="spark-ic"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg></span>
-      <div>
-        <b>New here? Start in three steps.</b>
-        <ol>
-          <li>Open a setup to see why it matched</li>
-          <li>Press <b>Simulate &amp; size</b> to test it 10,000 times</li>
-          <li>Check the <b>Track record</b> before trusting any rule</li>
-        </ol>
-      </div>
-      <div class="row">
-        <a class="btn small" href="#guide/start">Read the guide</a>
-        <button class="btn small primary" id="start-ok" type="button">Got it</button>
+    <div class="side-foot">
+      <div class="status-card" id="side-status"></div>
+      <div class="side-actions">
+        <button class="icon-btn" id="btn-keys" type="button" data-action="keys" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"><svg class="ic"><use href="#i-keys"/></svg></button>
+        <button class="icon-btn" id="btn-theme" type="button" data-action="theme" title="Next theme (T)" aria-label="Switch to the next theme"><svg class="ic"><use href="#i-theme"/></svg></button>
+        <button class="icon-btn" id="btn-settings" type="button" data-action="settings" title="Display settings (S)" aria-label="Display settings"><svg class="ic"><use href="#i-gear"/></svg></button>
       </div>
     </div>
-    <div class="kpis" id="today-kpis"></div>
-    <div class="toolbar">
-      <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-today" type="search" placeholder="Filter setups  ( / )" aria-label="Filter setups" autocomplete="off"></label>
-      <div class="seg" role="group" aria-label="Setup type" id="f-setup">
-        <button type="button" aria-pressed="true" data-v="">All</button>
-        <button type="button" aria-pressed="false" data-v="Trend pullback">Pullbacks</button>
-        <button type="button" aria-pressed="false" data-v="Breakout">Breakouts</button>
-      </div>
-      <select id="f-sector" aria-label="Sector"><option value="">All sectors</option></select>
-      <label class="check"><input type="checkbox" id="f-thin"> Hide thin evidence</label>
-      <label class="check"><input type="checkbox" id="f-watch-today"> Watchlist only</label>
-      <button class="btn" id="btn-csv" type="button"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> CSV</button>
-    </div>
-    <div class="table-wrap">
-      <table class="data cards" id="t-today">
-        <thead><tr>
-          <th class="star-col"><span class="sr">Watch</span></th>
-          <th><button type="button" data-sort="sym">Stock</button></th>
-          <th>Setup &amp; news</th>
-          <th class="hide-sm">60 days</th>
-          <th class="n">Ref. entry</th>
-          <th class="n">Invalidation</th>
-          <th class="n">ATR target</th>
-          <th><button type="button" data-sort="pTarget" title="Share of 10,000 simulated paths that reach the target before the invalidation">Target first (sim)</button></th>
-          <th class="n"><button type="button" data-sort="expR" title="Average result of the 10,000 simulated paths, after costs">Expected</button></th>
-          <th class="n"><button type="button" data-sort="avgR" title="Past trades of this setup on this stock: average result and share that ended positive">Backtest</button></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <p id="today-empty" class="empty" hidden></p>
+  </aside>
 
-    <article id="detail" class="card detail" hidden aria-labelledby="d-title">
-      <header class="detail-head">
-        <div>
-          <h2 id="d-title"></h2>
-          <p class="muted" id="d-sub"></p>
+  <div class="main-col">
+    <header class="top">
+      <div class="topbar">
+        <a class="brand m-only" href="#today" aria-label="NSE Swing Screener, today's setups"><img src="icon.svg" alt="" width="30" height="30"></a>
+        <h1 class="page-title" id="page-title">Today's setups</h1>
+        <div class="status" id="status" aria-live="polite"><span class="chip">Loading the latest scan…</span></div>
+        <button class="search-btn" id="btn-palette" type="button" data-action="palette" title="Search stocks and actions (Ctrl K)"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span class="label">Search stocks, actions…</span><kbd>Ctrl K</kbd></button>
+        <button class="icon-btn m-only" type="button" data-action="theme" title="Next theme" aria-label="Switch to the next theme"><svg class="ic"><use href="#i-theme"/></svg></button>
+        <button class="icon-btn m-only" type="button" data-action="settings" title="Display settings" aria-label="Display settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+      </div>
+    </header>
+    <div class="ticker" id="ticker" role="region" aria-label="Biggest moves on the last trading day"><div class="ticker-track" id="ticker-track"></div></div>
+    <div class="banner" id="fresh" role="status" hidden></div>
+    <p class="notice" role="note"><strong>Educational screener, not investment advice.</strong> Not SEBI-registered. Levels are outputs of fixed rules, not calls to trade. Past results do not guarantee future returns.</p>
+
+    <main id="main">
+      <p id="load-error" class="empty" hidden></p>
+
+      <!-- Today's setups -->
+      <section id="today" role="tabpanel" aria-labelledby="tab-today">
+        <div class="pagehead" id="today-head"></div>
+        <div class="start" id="start" hidden>
+          <span class="spark-ic"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg></span>
+          <div>
+            <b>New here? Start in three steps.</b>
+            <ol>
+              <li>Open a setup to see why it matched</li>
+              <li>Press <b>Simulate &amp; size</b> to test it 10,000 times</li>
+              <li>Check the <b>Track record</b> before trusting any rule</li>
+            </ol>
+          </div>
+          <div class="row">
+            <a class="btn small" href="#guide/start">Read the guide</a>
+            <button class="btn small primary" id="start-ok" type="button">Got it</button>
+          </div>
         </div>
-        <div class="detail-actions">
-          <button class="btn" id="d-star" type="button"></button>
-          <button class="btn" id="d-link" type="button"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg> Copy link</button>
-          <button class="btn primary" id="d-check" type="button"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Simulate &amp; size</button>
-          <button class="icon-btn" id="d-close" type="button" aria-label="Close details" title="Close (Esc)"><svg class="ic"><use href="#i-x"/></svg></button>
+        <div class="kpis" id="today-kpis"></div>
+        <div class="picks-head" id="picks-head" hidden><h2>Strongest simulated edge</h2><span class="muted small">Top three by average simulated result</span></div>
+        <div class="picks" id="picks"></div>
+        <div class="toolbar">
+          <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-today" type="search" placeholder="Filter setups  ( / )" aria-label="Filter setups" autocomplete="off"></label>
+          <div class="seg" role="group" aria-label="Setup type" id="f-setup">
+            <button type="button" aria-pressed="true" data-v="">All</button>
+            <button type="button" aria-pressed="false" data-v="Trend pullback">Pullbacks</button>
+            <button type="button" aria-pressed="false" data-v="Breakout">Breakouts</button>
+          </div>
+          <select id="f-sector" aria-label="Sector"><option value="">All sectors</option></select>
+          <select id="f-sort" aria-label="Sort setups">
+            <option value="expR">Sort: expected result</option>
+            <option value="pTarget">Sort: target-first odds</option>
+            <option value="avgR">Sort: backtest average</option>
+            <option value="news">Sort: most headlines</option>
+            <option value="sym">Sort: name A–Z</option>
+          </select>
+          <label class="check"><input type="checkbox" id="f-thin"> Hide thin evidence</label>
+          <label class="check"><input type="checkbox" id="f-watch-today"> Watchlist only</label>
+          <div class="seg" role="group" aria-label="View" id="f-view">
+            <button type="button" data-v="cards" aria-pressed="true" title="Cards (V)"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg><span class="sr">Cards</span></button>
+            <button type="button" data-v="table" aria-pressed="false" title="Table (V)"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg><span class="sr">Table</span></button>
+          </div>
+          <button class="btn" id="btn-csv" type="button"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> CSV</button>
         </div>
-      </header>
-      <div class="detail-grid">
-        <div class="detail-main">
-          <div class="levels" id="d-levels"></div>
-          <div class="overlays" id="d-overlays" role="group" aria-label="Chart overlays"></div>
-          <div class="chart" id="d-chart"></div>
-          <h3 class="side-h">Latest headlines</h3>
-          <div id="d-news"></div>
+        <div class="grid-cards" id="today-cards"></div>
+        <div class="tbl" id="today-table" hidden>
+          <div class="tbl-in">
+            <table class="data" id="t-today">
+              <thead><tr>
+                <th class="star-col"><span class="sr">Watch</span></th>
+                <th><button type="button" data-sort="sym">Stock</button></th>
+                <th>Setup &amp; news</th>
+                <th>60 days</th>
+                <th class="n">Ref. entry</th>
+                <th class="n">Invalidation</th>
+                <th class="n">ATR target</th>
+                <th><button type="button" data-sort="pTarget" title="Share of 10,000 simulated paths that reach the target before the invalidation">Target first (sim)</button></th>
+                <th class="n"><button type="button" data-sort="expR" title="Average result of the 10,000 simulated paths, after costs">Expected</button></th>
+                <th class="n"><button type="button" data-sort="avgR" title="Past trades of this setup on this stock: average result and share that ended positive">Backtest</button></th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
-        <aside class="detail-side">
-          <h3>Why it matched</h3>
-          <ul class="checks" id="d-why"></ul>
-          <h3>Simulated odds</h3>
-          <div id="d-odds"></div>
-          <h3>Backtest on this stock</h3>
-          <div id="d-bt"></div>
-        </aside>
-      </div>
-    </article>
-  </section>
+        <p id="today-empty" class="empty" hidden></p>
+      </section>
 
-  <!-- Market -->
-  <section id="market" role="tabpanel" aria-labelledby="tab-market" hidden>
-    <div class="kpis" id="m-kpis"></div>
-    <div class="section-head">
-      <div>
-        <h2>Sectors</h2>
-        <p class="muted small">Average return of the Nifty 500 stocks in each sector. Click a sector to list its stocks.</p>
-      </div>
-      <div class="seg" role="group" aria-label="Period" id="m-period">
-        <button type="button" data-v="d1">1D</button><button type="button" data-v="w1">1W</button><button type="button" data-v="m1">1M</button><button type="button" data-v="y1">1Y</button>
-      </div>
-    </div>
-    <div class="heatmap" id="m-heat"></div>
-    <div class="scale" id="m-scale" aria-hidden="true"></div>
-    <div class="movers">
-      <div class="card"><h3>Top gainers <span class="muted" id="m-up-p"></span></h3><ol class="mover-list" id="m-up"></ol></div>
-      <div class="card"><h3>Top losers <span class="muted" id="m-down-p"></span></h3><ol class="mover-list" id="m-down"></ol></div>
-    </div>
-    <div class="card">
-      <div class="card-head"><h3><svg class="ic" aria-hidden="true"><use href="#i-news"/></svg> Market headlines</h3><span class="muted small">Google News · last 2 days</span></div>
-      <div id="m-news"></div>
-      <p class="news-note">The coloured dot is a rough tone tag from a word count (green positive, red negative, grey neutral). Read the article before drawing conclusions.</p>
-    </div>
-    <div class="section-head">
-      <h2 id="m-title">All stocks</h2>
-      <div class="toolbar tight">
-        <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-market" type="search" placeholder="Search stock" aria-label="Search stocks" autocomplete="off"></label>
-        <label class="check"><input type="checkbox" id="f-watch-market"> Watchlist only</label>
-        <button class="btn" id="m-clear" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> Clear sector</button>
-      </div>
-    </div>
-    <div class="table-wrap">
-      <table class="data cards" id="t-market">
-        <thead><tr>
-          <th class="star-col"><span class="sr">Watch</span></th>
-          <th><button type="button" data-sort="sym">Stock</button></th>
-          <th class="n"><button type="button" data-sort="close">Close</button></th>
-          <th class="n"><button type="button" data-sort="d1">1D</button></th>
-          <th class="n"><button type="button" data-sort="w1">1W</button></th>
-          <th class="n"><button type="button" data-sort="m1">1M</button></th>
-          <th class="n"><button type="button" data-sort="y1">1Y</button></th>
-          <th class="n"><button type="button" data-sort="rsi">RSI</button></th>
-          <th>Above EMA</th>
-          <th class="n hide-sm"><button type="button" data-sort="turnoverCr">Turnover</button></th>
-        </tr></thead>
-        <tbody></tbody>
-      </table>
-    </div>
-    <p class="more"><button class="btn" id="m-more" type="button"></button></p>
-  </section>
+      <!-- Market -->
+      <section id="market" role="tabpanel" aria-labelledby="tab-market" hidden>
+        <div class="kpis" id="m-kpis"></div>
+        <div class="section-head">
+          <div>
+            <h2>Sector map</h2>
+            <p class="muted small">Each box is a sector, sized by its number of Nifty 500 stocks and coloured by their average return. Click one to list its stocks.</p>
+          </div>
+          <div class="seg" role="group" aria-label="Period" id="m-period">
+            <button type="button" data-v="d1">1D</button><button type="button" data-v="w1">1W</button><button type="button" data-v="m1">1M</button><button type="button" data-v="y1">1Y</button>
+          </div>
+        </div>
+        <div class="treemap" id="m-tree" role="group" aria-label="Sectors"></div>
+        <div class="scale" id="m-scale" aria-hidden="true"></div>
+        <div class="movers">
+          <div class="card"><h3>Top gainers <span class="muted" id="m-up-p"></span></h3><ol class="mover-list" id="m-up"></ol></div>
+          <div class="card"><h3>Top losers <span class="muted" id="m-down-p"></span></h3><ol class="mover-list" id="m-down"></ol></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3><svg class="ic" aria-hidden="true"><use href="#i-news"/></svg> Market headlines</h3><span class="muted small">Google News · last 2 days</span></div>
+          <div id="m-news"></div>
+          <p class="news-note">The coloured dot is a rough tone tag from a word count (green positive, red negative, grey neutral). Read the article before drawing conclusions.</p>
+        </div>
+        <div class="section-head">
+          <h2 id="m-title">All stocks</h2>
+          <div class="toolbar tight">
+            <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-market" type="search" placeholder="Search stock" aria-label="Search stocks" autocomplete="off"></label>
+            <label class="check"><input type="checkbox" id="f-watch-market"> Watchlist only</label>
+            <button class="btn" id="m-clear" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg> Clear sector</button>
+          </div>
+        </div>
+        <div class="tbl">
+          <div class="tbl-in">
+            <table class="data cards" id="t-market">
+              <thead><tr>
+                <th class="star-col"><span class="sr">Watch</span></th>
+                <th><button type="button" data-sort="sym">Stock</button></th>
+                <th class="n"><button type="button" data-sort="close">Close</button></th>
+                <th class="n"><button type="button" data-sort="d1">1D</button></th>
+                <th class="n"><button type="button" data-sort="w1">1W</button></th>
+                <th class="n"><button type="button" data-sort="m1">1M</button></th>
+                <th class="n"><button type="button" data-sort="y1">1Y</button></th>
+                <th class="n"><button type="button" data-sort="rsi">RSI</button></th>
+                <th>Above EMA</th>
+                <th class="n"><button type="button" data-sort="turnoverCr">Turnover</button></th>
+              </tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <p class="more"><button class="btn" id="m-more" type="button"></button></p>
+      </section>
 
-  <!-- Check a trade -->
   <section id="check" role="tabpanel" aria-labelledby="tab-check" hidden>
     <div class="check-grid">
       <form id="check-form" class="card form" novalidate>
@@ -289,7 +304,6 @@
     <datalist id="stocks"></datalist>
   </section>
 
-  <!-- Track record -->
   <section id="track" role="tabpanel" aria-labelledby="tab-track" hidden>
     <p class="muted">Every match the site has shown, graded on the bars that came after it: target first, invalidation first, or a time exit after 20 trading days. Nothing is removed.</p>
     <div class="kpis" id="t-kpis"></div>
@@ -299,7 +313,7 @@
     </div>
     <div class="card" id="t-setups-card" hidden>
       <h3>By setup</h3>
-      <div class="table-wrap flat"><table class="data" id="t-setups"><thead><tr><th>Setup</th><th class="n">Closed</th><th class="n">Positive</th><th class="n">Average</th><th class="n">Total</th><th class="n">Open</th></tr></thead><tbody></tbody></table></div>
+      <div class="tbl"><div class="tbl-in flat"><table class="data" id="t-setups"><thead><tr><th>Setup</th><th class="n">Closed</th><th class="n">Positive</th><th class="n">Average</th><th class="n">Total</th><th class="n">Open</th></tr></thead><tbody></tbody></table></div></div>
     </div>
     <div class="section-head">
       <h2>All matches</h2>
@@ -311,16 +325,17 @@
         <button type="button" aria-pressed="false" data-v="time">Time exit</button>
       </div>
     </div>
-    <div class="table-wrap">
+    <div class="tbl">
+      <div class="tbl-in">
       <table class="data cards" id="t-track">
         <thead><tr><th>Date</th><th>Stock</th><th>Setup</th><th class="n">Entry</th><th class="n">Invalidation</th><th class="n">Target</th><th>Outcome</th><th class="n">Result</th><th>Closed</th></tr></thead>
         <tbody></tbody>
       </table>
+      </div>
     </div>
     <p id="track-empty" class="empty" hidden></p>
   </section>
 
-  <!-- Guide -->
   <section id="guide" role="tabpanel" aria-labelledby="tab-guide" class="guide" hidden>
     <nav class="guide-nav" aria-label="Guide sections">
       <a href="#guide/start">How to start</a>
@@ -373,7 +388,7 @@
 
     <section id="g-algo" aria-labelledby="g-algo-h">
       <h2 id="g-algo-h">Algorithms</h2>
-      <div class="table-wrap"><table class="data cards algo" id="g-algo-table"><thead><tr><th>Step</th><th>Method</th><th>Cost</th></tr></thead><tbody></tbody></table></div>
+      <div class="tbl"><div class="tbl-in"><table class="data cards algo" id="g-algo-table"><thead><tr><th>Step</th><th>Method</th><th>Cost</th></tr></thead><tbody></tbody></table></div></div>
     </section>
 
     <section id="g-rules" aria-labelledby="g-rules-h">
@@ -406,12 +421,43 @@
       </div>
     </section>
   </section>
-</main>
+    </main>
 
-<footer class="wrap foot">
-  <p><strong>NSE Swing Screener</strong> · educational screener, not investment advice · not SEBI-registered.</p>
-  <p>Prices from Yahoo Finance, verified against NSE's official files; headlines from Google News. <a href="#guide/data">Data status</a> · <a href="#guide/how">How it works</a> · <a href="https://github.com/vivekkumarq/nse-swing-screener">Source code</a></p>
-</footer>
+    <footer class="foot">
+      <p><strong>NSE Swing Screener</strong> · educational screener, not investment advice · not SEBI-registered.</p>
+      <p>Prices from Yahoo Finance, verified against NSE's official files; headlines from Google News. <a href="#guide/data">Data status</a> · <a href="#guide/how">How it works</a> · <a href="https://github.com/vivekkumarq/nse-swing-screener">Source code</a></p>
+    </footer>
+  </div>
+</div>
+
+<dialog id="drawer" class="drawer" aria-labelledby="d-title">
+  <div class="drawer-in">
+    <header class="drawer-head">
+      <div class="drawer-nav">
+        <button class="icon-btn" id="d-prev" type="button" aria-label="Previous setup (K)" title="Previous setup (K)"><svg class="ic"><use href="#i-left"/></svg></button>
+        <span class="muted small" id="d-pos"></span>
+        <button class="icon-btn" id="d-next" type="button" aria-label="Next setup (J)" title="Next setup (J)"><svg class="ic"><use href="#i-right"/></svg></button>
+        <button class="icon-btn" id="d-close" type="button" aria-label="Close details" title="Close (Esc)"><svg class="ic"><use href="#i-x"/></svg></button>
+      </div>
+      <h2 id="d-title"></h2>
+      <p class="muted" id="d-sub"></p>
+      <div class="detail-actions">
+        <button class="btn primary" id="d-check" type="button"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> Simulate &amp; size</button>
+        <button class="btn" id="d-star" type="button"></button>
+        <button class="btn" id="d-link" type="button"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg> Copy link</button>
+      </div>
+    </header>
+    <div class="levels" id="d-levels"></div>
+    <div class="overlays" id="d-overlays" role="group" aria-label="Chart overlays"></div>
+    <div class="chart" id="d-chart"></div>
+    <div class="d-grid">
+      <section><h3 class="side-h">Why it matched</h3><ul class="checks" id="d-why"></ul></section>
+      <section><h3 class="side-h">Simulated odds</h3><div id="d-odds"></div></section>
+    </div>
+    <section><h3 class="side-h">Backtest on this stock</h3><div id="d-bt"></div></section>
+    <section><h3 class="side-h">Latest headlines</h3><div id="d-news"></div></section>
+  </div>
+</dialog>
 
 <dialog id="settings" class="sheet" aria-labelledby="set-title">
   <form method="dialog" class="dialog-body" id="set-form">
@@ -574,13 +620,14 @@
     </header>
     <dl class="keys">
       <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search stocks and actions</dd>
-      <dt><kbd>1</kbd> – <kbd>5</kbd></dt><dd>Switch tabs</dd>
+      <dt><kbd>1</kbd> – <kbd>5</kbd></dt><dd>Switch sections</dd>
       <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next / previous setup</dd>
       <dt><kbd>W</kbd></dt><dd>Add or remove the open setup from your watchlist</dd>
+      <dt><kbd>V</kbd></dt><dd>Cards or table view</dd>
       <dt><kbd>/</kbd></dt><dd>Filter the current list</dd>
-      <dt><kbd>T</kbd></dt><dd>Next theme</dd>
-      <dt><kbd>F</kbd></dt><dd>Next typeface</dd>
+      <dt><kbd>T</kbd> <kbd>F</kbd></dt><dd>Next theme / next typeface</dd>
       <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Larger, smaller, default text</dd>
+      <dt><kbd>U</kbd></dt><dd>Check for new data now</dd>
       <dt><kbd>S</kbd></dt><dd>Display settings</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close the open panel</dd>
       <dt><kbd>?</kbd></dt><dd>This list</dd>
@@ -600,9 +647,5 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="tip" class="tip" role="tooltip" hidden></div>
-
-<script src="vendor/lightweight-charts.standalone.production.js"></script>
-<script src="sim.js?v=3"></script>
-<script src="app.js?v=4"></script>
 </body>
 </html>

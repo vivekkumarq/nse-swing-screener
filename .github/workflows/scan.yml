@@ -1,15 +1,11 @@
 name: scan
 on:
   schedule:
-    # Weekdays at 19:07 IST, after NSE publishes its official end-of-day files (around 18:00-19:00 IST).
-    # Odd minutes on purpose: GitHub delays runs queued at :00 and :30. The rest are retries up to 23:37 IST
-    # in case GitHub skips or badly delays a run; they stop early once today's scan exists. A run that still
-    # starts the next morning is safe: scan.py ignores a trading day until NSE has published its file.
-    - cron: "37 13 * * 1-5"
-    - cron: "22 14 * * 1-5"
-    - cron: "7 15 * * 1-5"
-    - cron: "37 16 * * 1-5"
-    - cron: "7 18 * * 1-5"
+    # Every 30 minutes, Monday to Saturday. GitHub's scheduler is best-effort (runs can start hours late or
+    # be dropped), so nothing depends on any single run: each one asks freshness.py whether NSE has published
+    # a trading day the live site does not show yet, or whether the site is still unverified, and only then
+    # updates. Odd minutes on purpose: GitHub delays runs queued at :00 and :30 the most.
+    - cron: "17,47 * * * 1-6"
   push:
     branches: [main]
   workflow_dispatch:
@@ -18,23 +14,20 @@ permissions:
   pages: write
   id-token: write
 concurrency: scan
+env:
+  SITE_URL: https://nseswingscreener.duckdns.org
 jobs:
-  due:
+  check:
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.check.outputs.run }}
     steps:
       - uses: actions/checkout@v7
       - id: check
-        run: |
-          if [ "${{ github.event_name }}" = schedule ] && [ -f "data/history/$(TZ=Asia/Kolkata date +%F).json" ]; then
-            echo "Today's scan already ran"; echo run=false >> "$GITHUB_OUTPUT"
-          else
-            echo run=true >> "$GITHUB_OUTPUT"
-          fi
+        run: python3 freshness.py
   scan:
-    needs: due
-    if: needs.due.outputs.run == 'true'
+    needs: check
+    if: needs.check.outputs.run == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -47,9 +40,13 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt playwright
       - name: Unit checks
-        run: python test_scan.py && node test_sim.js
+        run: python test_scan.py && python test_freshness.py && node test_sim.js
+      - name: Version the site code by its content (changes only when the code changes, not with each day's data)
+        run: echo "APP_VERSION=$(cat site/index.html site/style.css site/app.js site/sim.js site/sim-worker.js | sha256sum | cut -c1-12)" >> "$GITHUB_ENV"
       - name: Scan the Nifty 500
         run: python scan.py
+      - name: Stamp the code version into the page, so browsers never mix old code with new data
+        run: sed -i "s/__BUILD__/${APP_VERSION}/g" site/index.html
       - name: Browser checks of the built site (desktop and phone)
         run: python -m playwright install --with-deps chromium && python test_site.py
       - name: Commit the day's matches
