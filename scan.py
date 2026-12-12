@@ -1,4 +1,4 @@
-"""Nightly NSE swing-setup screener for the Nifty 500.
+"""Nightly NSE swing-setup screener for the Nifty 750.
 
 Finds stocks that matched two rule-based swing setups on the latest daily bar, then attaches evidence:
 a backtest of the same setup on that stock, a 10,000-path Monte Carlo of the rule-based levels, recent
@@ -29,7 +29,7 @@ ROOT = Path(__file__).parent
 SITE_DATA = ROOT / "site" / "data"
 HISTORY = ROOT / "data" / "history"
 UNIVERSE = ROOT / "universe.csv"
-UNIVERSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv"
+UNIVERSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"
 NSE_BHAV_URL = "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{:%Y%m%d}_F_0000.csv.zip"
 NSE_INDEX_URL = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{:%d%m%Y}.csv"
 NEWS_URL = "https://news.google.com/rss/search?q={}&hl=en-IN&gl=IN&ceid=IN:en"
@@ -165,10 +165,10 @@ def fetch(url, timeout=30):
 
 
 def load_universe():
-    """Today's Nifty 500 list from NSE, or the committed copy if NSE is unreachable."""
+    """Today's Nifty 750 list from NSE, or the committed copy if NSE is unreachable."""
     try:
         raw = pd.read_csv(io.BytesIO(fetch(UNIVERSE_URL)))
-        if len(raw) > 400:
+        if len(raw) > 650:
             raw[["Symbol", "Company Name", "Industry"]].to_csv(UNIVERSE, index=False)
             return pd.read_csv(UNIVERSE), "NSE"
     except Exception as e:  # NSE blocks some cloud IPs; the committed copy is fine for months
@@ -620,7 +620,7 @@ def main():
         "timings": timings,
         "sources": {"prices": f"Yahoo Finance daily bars (yfinance {yfinance.__version__}), split- and dividend-adjusted",
                     "official": "NSE end-of-day bhavcopy and index close files", "news": "Google News search (RSS)",
-                    "universe": f"Nifty 500 list ({uni_source})"},
+                    "universe": f"Nifty Total Market list, 750 stocks ({uni_source})"},
         "coverage": {"universe": len(uni), "requested": len(symbols), "downloaded": downloaded, "scanned": len(market),
                      "missing": sorted(s for s in symbols if s + ".NS" not in frames)[:40]},
         "nse": nse,

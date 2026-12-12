@@ -2,7 +2,7 @@
 
 **Live site: https://nseswingscreener.duckdns.org**
 
-An educational screener for Nifty 500 stocks. After every NSE trading day it lists the stocks that matched one of two rule-based swing setups, and shows the evidence for each one:
+An educational screener for the 750 stocks of NSE's **Nifty Total Market** index (the Nifty 500 plus the Nifty Microcap 250), called Nifty 750 below. After every NSE trading day it lists the stocks that matched one of two rule-based swing setups, and shows the evidence for each one:
 
 - a **5-year backtest** of the same setup on the same stock, trade by trade,
 - **10,000 simulated futures** (Monte Carlo) showing how often the target came before the invalidation level,
@@ -23,8 +23,8 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 | Tab | What it shows |
 |---|---|
 | **Today's setups** | A summary of the day, KPI tiles with a market-breadth gauge, the three setups with the strongest simulated edge, then every match as a card (odds ring, 60-day sparkline, levels, backtest, headline count) or as a table. Filter by setup, sector, thin evidence or watchlist, sort, export CSV. Opening a match slides in a detail panel: candlestick chart with EMA 20/50/200 and volume, the rules it passed with their values, the odds breakdown, every past trade and the latest headlines, with next/previous navigation. |
-| **Market** | Nifty 50, advancers and decliners, stocks above their 50- and 200-day EMA, 52-week highs and lows, a sector treemap (size = number of stocks, colour = average return) for 1 day, week, month or year, top gainers and losers, market headlines, and a sortable table of all Nifty 500 stocks. |
-| **Check a trade** | Your own entry, invalidation and target on any Nifty 500 stock, run through 10,000 simulated paths in your browser: a price fan chart, the distribution of results in R, and position sizing from your capital and risk per trade. Every check has a shareable link. |
+| **Market** | Nifty 50, advancers and decliners, stocks above their 50- and 200-day EMA, 52-week highs and lows, a sector treemap (size = number of stocks, colour = average return) for 1 day, week, month or year, top gainers and losers, market headlines, and a sortable table of all Nifty 750 stocks. |
+| **Check a trade** | Your own entry, invalidation and target on any Nifty 750 stock, run through 10,000 simulated paths in your browser: a price fan chart, the distribution of results in R, and position sizing from your capital and risk per trade. Every check has a shareable link. |
 | **Long term** | Nifty 50 growth per year and a ₹5,000-a-month index SIP as the yardstick; the steady-compounder screen re-run as of 1 and 2 years ago and what its picks did next (including when they did worse); today's list ranked by growth per unit of swing. |
 | **Past picks** | Every live pick with the price it was shown at, where it was sold (or today's price), the outcome, return and profit or loss for an amount you choose, next to Nifty 50 over the same days. Below it, the same rules replayed over the year before launch: totals, month by month, best and worst picks, and the caveats. |
 | **Guide** | How to start, how it works, **live data status** (when the data was fetched, NSE verification, coverage, news, run time, auto-update status and a link to the run log), questions and answers, the algorithms, the rules, a glossary and the disclaimer. |
@@ -64,7 +64,7 @@ flowchart LR
     P --> B[Your browser<br>checks for new builds every 2 min]
 ```
 
-1. **Download.** `scan.py` downloads 5 years of daily bars for the Nifty 500 (plus the Nifty 50 index) from Yahoo Finance in one threaded batch. Prices are adjusted for splits and dividends. The Nifty 500 list itself comes from NSE.
+1. **Download.** `scan.py` downloads 5 years of daily bars for the Nifty 750 (plus the Nifty 50 index) from Yahoo Finance in one threaded batch. Prices are adjusted for splits and dividends. The Nifty 750 list itself comes from NSE.
 2. **Verify against NSE.** It downloads NSE's official end-of-day files (bhavcopy and index closes) for the last 8 trading days:
    - any bar Yahoo is missing is filled from NSE;
    - on the newest day, every Yahoo close is compared with NSE's (0.5% tolerance), and NSE's bar replaces it.
@@ -106,7 +106,7 @@ flowchart LR
 
 | | |
 |---|---|
-| Universe | Nifty 500, average daily turnover above ₹10 crore |
+| Universe | Nifty Total Market (750 stocks: Nifty 500 + Microcap 250), average daily turnover above ₹10 crore |
 | Trend pullback | Close above the 200-day EMA, 20-day EMA above the 50-day EMA, RSI(14) crossing back above 40 |
 | Breakout | Close above the previous 55-day high, volume above 1.5× its 20-day average |
 | Levels | Reference entry at the close, invalidation 2×ATR(14) below, target 3×ATR above, time exit after 20 trading days |
@@ -154,7 +154,7 @@ All three run in GitHub Actions before anything is published.
 | `site/sim.js`, `site/sim-worker.js` | The simulation used by the browser, run in a background worker |
 | `site/vendor/` | TradingView Lightweight Charts (Apache-2.0), served from the site itself |
 | `data/history/` | One file per trading day with the matches the site showed |
-| `universe.csv` | Copy of the Nifty 500 list, used if NSE is unreachable |
+| `universe.csv` | Copy of the Nifty 750 list, used if NSE is unreachable |
 | `.github/workflows/scan.yml` | Schedule, tests, scan, commit and deploy |
 
 ## Run locally

@@ -561,7 +561,7 @@ RENDER.today = () => {
     <div>
       <p class="eyebrow">${fmtLong(S.barDate)} · NSE close</p>
       <h2>${n ? `<span class="grad">${plural(n, 'swing setup')}</span> matched` : 'No setups matched'}</h2>
-      <p class="lead">${n ? 'Each comes with a 5-year backtest on the same stock, 10,000 simulated futures and the latest headlines.' : 'Quiet days are normal. Explore the market, or test any stock in the simulator.'} ${M.length} Nifty 500 stocks scanned.</p>
+      <p class="lead">${n ? 'Each comes with a 5-year backtest on the same stock, 10,000 simulated futures and the latest headlines.' : 'Quiet days are normal. Explore the market, or test any stock in the simulator.'} ${M.length} Nifty 750 stocks scanned.</p>
       <div class="pills">
         <a class="pill ${verified ? 'ok' : 'warn'}" href="#guide/data">${icon('shield')} ${verified ? 'Prices verified with NSE' : 'Latest prices not yet verified'}</a>
         <span class="pill">${icon('clock')} Updated ${istTime(S.generated)} IST · ${ago(S.generated)}</span>
@@ -589,7 +589,7 @@ function renderTodayKpis() {
     kpi('Setups matched', num(n), n ? `${plural(n - pb, 'breakout')} · ${plural(pb, 'pullback')}` : 'quiet day', '', 'today'),
     kpi('Best simulated odds', best ? num(best.mc.pTarget, 'pct') : '–', best ? `${esc(best.sym)} reaches its target first` : 'no setups today', best ? oddsBar(best.mc) : '', 'flask'),
     kpi('Positive expectancy', `${num(positive)}<small> of ${n}</small>`, 'average simulated result above 0R', '', 'trend'),
-    `<div class="kpi gauge-kpi">${gauge(f, 'of Nifty 500 stocks above their 200-day EMA')}<div><span class="kpi-label">${icon('market')}Market breadth</span><b class="kpi-value">${r ? inr(r.nifty) : '–'}</b><span class="kpi-sub">Nifty 50 <span class="${tone(r?.d1)}">${signed(r?.d1, 2)}</span> · ${pct(f)} of stocks above 200-day EMA</span></div></div>`,
+    `<div class="kpi gauge-kpi">${gauge(f, 'of Nifty 750 stocks above their 200-day EMA')}<div><span class="kpi-label">${icon('market')}Market breadth</span><b class="kpi-value">${r ? inr(r.nifty) : '–'}</b><span class="kpi-sub">Nifty 50 <span class="${tone(r?.d1)}">${signed(r?.d1, 2)}</span> · ${pct(f)} of stocks above 200-day EMA</span></div></div>`,
   ].join('');
   countUp($('#today-kpis'));
   settleGauges($('#today-kpis'));
@@ -657,7 +657,7 @@ function renderTodayList() {
   empty.hidden = rows.length > 0;
   empty.textContent = S.matches.length
     ? 'No setups match these filters.'
-    : `No Nifty 500 stock matched either setup on ${fmtShort(S.barDate)}. Quiet days are normal; the Market section still shows what moved.`;
+    : `No Nifty 750 stock matched either setup on ${fmtShort(S.barDate)}. Quiet days are normal; the Market section still shows what moved.`;
 }
 
 // The first cards paint at once; the rest are added in small batches when the browser is idle, so the page
@@ -910,7 +910,7 @@ async function pickStock(sym, lv, { run = true } = {}) {
   ensureRendered('check');
   sym = String(sym || '').trim().toUpperCase();
   if (!bySym.has(sym)) {
-    checkMsg(`${sym || 'That'} is not in today's Nifty 500 scan. Pick a name from the list.`, true);
+    checkMsg(`${sym || 'That'} is not in today's Nifty 750 scan. Pick a name from the list.`, true);
     return false;
   }
   field('c-sym').value = sym;
@@ -1159,18 +1159,18 @@ async function renderLong() {
   $('#l-kpis').innerHTML = [
     kpi('Nifty 50, growth a year', `<span class="${tone(n.cagr)}">${pctPts(n.cagr)}</span>`, `over ${n.years} years since ${fmtDay(n.from)} · worst fall on the way ${pctPts(n.dd)}`, '', 'market'),
     kpi(`₹${inr(sip.monthly, 0)} every month into Nifty 50`, `₹${inr(sip.value, 0)}`, `₹${inr(sip.invested, 0)} put in over ${sip.months} months since ${fmtDay(sip.from)} (${pctPts((sip.value / sip.invested - 1) * 100)})`, '', 'clock'),
-    kpi('Stocks passing the screen', num(L.stocks.length), 'of the Nifty 500 today, listed below', '', 'shield'),
+    kpi('Stocks passing the screen', num(L.stocks.length), 'of the Nifty 750 today, listed below', '', 'shield'),
   ].join('');
   $('#l-checks').innerHTML = L.checks.map((c) => {
-    const verdict = c.avg > (c.nifty ?? 0) && c.avg > c.all ? 'Its picks beat both Nifty 50 and the average Nifty 500 stock.'
-      : c.avg > (c.nifty ?? 0) ? 'Its picks beat Nifty 50, but not the average Nifty 500 stock.' : 'Its picks did worse than Nifty 50.';
+    const verdict = c.avg > (c.nifty ?? 0) && c.avg > c.all ? 'Its picks beat both Nifty 50 and the average Nifty 750 stock.'
+      : c.avg > (c.nifty ?? 0) ? 'Its picks beat Nifty 50, but not the average Nifty 750 stock.' : 'Its picks did worse than Nifty 50.';
     const top = Math.max(1, Math.abs(c.avg), Math.abs(c.nifty ?? 0), Math.abs(c.all));
     const row = (label, v) => `<div class="cmp-row"><span>${label}</span><b class="n ${tone(v)}">${pctPts(v)}</b><i class="bar ${tone(v)}" style="--w:${((Math.abs(v ?? 0) / top) * 100).toFixed(1)}"></i></div>`;
     const names = (list) => list.map(([sym, r]) => `${esc(sym)} <span class="${tone(r)}">${pctPts(r, 0)}</span>`).join(', ');
     return `<div class="card check-card">
       <h3>Screen run on ${fmtDay(c.date)}</h3>
       <p class="small muted">${plural(c.picks, 'stock')} passed. Their average return from then to ${fmtDay(S.barDate)}:</p>
-      ${row('Its picks', c.avg)}${row('Nifty 50', c.nifty)}${row('Average Nifty 500 stock', c.all)}
+      ${row('Its picks', c.avg)}${row('Nifty 50', c.nifty)}${row('Average Nifty 750 stock', c.all)}
       <p><b>${verdict}</b> ${pct(c.beat)} of its picks beat Nifty 50.</p>
       <p class="small">Best: ${names(c.list.slice(0, 3))}<br>Worst: ${names(c.list.slice(-3).reverse())}</p>
     </div>`;
@@ -1206,7 +1206,7 @@ function renderGuide() {
     kpi('Latest trading day', fmtShort(S.barDate), `Nifty 50 bar of ${S.regime?.date ? fmtShort(S.regime.date) : '–'}`, '', 'today'),
     kpi('NSE verification', verified ? 'Verified' : nse.latest ? 'Partly verified' : 'Unavailable',
       nse.latest ? `${nse.matched}/${nse.checked} Yahoo closes matched NSE · ${plural(nse.filled, 'bar')} filled from NSE · ${corrected.length} corrected${corrected.length ? ` (${corrected.slice(0, 4).map((c) => esc(c[0])).join(', ')})` : ''}` : 'NSE files could not be fetched this run; Yahoo data only', '', 'shield'),
-    kpi('Coverage', `${num(cov.scanned ?? 0)}<small> of ${cov.universe ?? '–'}</small>`, cov.missing?.length ? `Not on Yahoo: ${cov.missing.map(esc).join(', ')}` : 'every Nifty 500 stock downloaded', meter((cov.scanned ?? 0) / (cov.universe || 1)), 'db'),
+    kpi('Coverage', `${num(cov.scanned ?? 0)}<small> of ${cov.universe ?? '–'}</small>`, cov.missing?.length ? `Not on Yahoo: ${cov.missing.map(esc).join(', ')}` : 'every Nifty 750 stock downloaded', meter((cov.scanned ?? 0) / (cov.universe || 1)), 'db'),
     kpi('News', `${num(news.headlines ?? 0)}<small> headlines</small>`, `${news.ok ?? 0} of ${news.queries ?? 0} searches answered · Google News`, '', 'news'),
     kpi('Auto-update', 'Every 30 min', expect > S.barDate ? `NSE's ${fmtShort(expect)} file is due; it appears here within about 30 min of NSE publishing` : 'checks NSE for a newer trading day and updates as soon as one appears', '', 'zap'),
   ].join('') + `<div class="kpi"><span class="kpi-label">${icon('code')}Sources</span><span class="kpi-sub">${esc(meta.sources?.prices || '')}<br>${esc(meta.sources?.official || '')}<br>${esc(meta.sources?.universe || '')}<br>${runLink}</span></div>`;
@@ -1247,7 +1247,7 @@ function renderGuide() {
 function renderHow() {
   const r = S.rules;
   $('#how').innerHTML = `<ul>
-    <li><b>Universe:</b> Nifty 500 stocks with average daily turnover above ₹${r.minTurnoverCr} crore.</li>
+    <li><b>Universe:</b> the 750 stocks of NSE's Nifty Total Market index (Nifty 500 plus the Microcap 250) with average daily turnover above ₹${r.minTurnoverCr} crore.</li>
     <li><b>Trend pullback:</b> close above the 200-day EMA, 20-day EMA above the 50-day EMA, and RSI(14) crossing back above 40.</li>
     <li><b>Breakout:</b> close above the highest high of the previous 55 days, on volume above 1.5× its 20-day average.</li>
     <li><b>Levels:</b> reference entry at the close, invalidation ${r.stopATR}×ATR(14) below it, target ${r.targetATR}×ATR above it, and a time exit after ${r.maxDays} trading days. A day touching both counts as invalidated; a gap through a level fills at the open.</li>

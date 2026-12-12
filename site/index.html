@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="build" content="__BUILD__">
-<title>NSE Swing Screener · Nifty 500 setups, backtests, simulations and news</title>
-<meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, each with a 5-year backtest, 10,000-path Monte Carlo odds, the latest headlines , a public report of every past pick in rupees, and a long-term screen. Prices verified against NSE.">
+<title>NSE Swing Screener · Nifty 750 setups, backtests, simulations and news</title>
+<meta name="description" content="Educational screener: Nifty 750 stocks that matched rule-based swing setups, each with a 5-year backtest, 10,000-path Monte Carlo odds, the latest headlines , a public report of every past pick in rupees, and a long-term screen. Prices verified against NSE.">
 <meta name="theme-color" content="#f4f6f9">
 <meta property="og:title" content="NSE Swing Screener">
-<meta property="og:description" content="Nifty 500 swing setups with backtests, 10,000-path simulations, news and a public track record. Educational, not advice.">
+<meta property="og:description" content="Nifty 750 swing setups with backtests, 10,000-path simulations, news and a public track record. Educational, not advice.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <script>
   // 1) Start downloading the data at once, in parallel with version.json, the styles and the scripts.
@@ -216,7 +216,7 @@
         <div class="section-head">
           <div>
             <h2>Sector map</h2>
-            <p class="muted small">Each box is a sector, sized by its number of Nifty 500 stocks and coloured by their average return. Click one to list its stocks.</p>
+            <p class="muted small">Each box is a sector, sized by its number of Nifty 750 stocks and coloured by their average return. Click one to list its stocks.</p>
           </div>
           <div class="seg" role="group" aria-label="Period" id="m-period">
             <button type="button" data-v="d1">1D</button><button type="button" data-v="w1">1W</button><button type="button" data-v="m1">1M</button><button type="button" data-v="y1">1Y</button>
@@ -267,7 +267,7 @@
     <div class="check-grid">
       <form id="check-form" class="card form" novalidate>
         <h2>Your trade</h2>
-        <p class="muted small">Pick any Nifty 500 stock and your own levels. The page replays 10,000 random 20-day futures built from the stock's last year of daily bars.</p>
+        <p class="muted small">Pick any Nifty 750 stock and your own levels. The page replays 10,000 random 20-day futures built from the stock's last year of daily bars.</p>
         <label>Stock<input id="c-sym" list="stocks" autocomplete="off" placeholder="e.g. RELIANCE" spellcheck="false"></label>
         <div class="row3">
           <label>Entry ₹<input id="c-entry" type="number" step="any" min="0" inputmode="decimal"></label>
@@ -363,7 +363,7 @@
         </div>
       </div>
     </div>
-    <p class="small muted" id="r-notes">Fair warnings about the replay: it uses today's Nifty 500 list, so companies that dropped out of the index are missing, which flatters it. It assumes you could buy at the close of the day the pick appeared, and costs beyond 0.25% are not modelled. Adding up every pick assumes money for all of them at once.</p>
+    <p class="small muted" id="r-notes">Fair warnings about the replay: it uses today's Nifty 750 list, so companies that dropped out of the index are missing, which flatters it. It assumes you could buy at the close of the day the pick appeared, and costs beyond 0.25% are not modelled. Adding up every pick assumes money for all of them at once.</p>
   </section>
 
   <section id="long" role="tabpanel" aria-labelledby="tab-long" hidden>
@@ -405,7 +405,7 @@
     <section id="g-start" aria-labelledby="g-start-h">
       <h2 id="g-start-h">How to start</h2>
       <div class="steps">
-        <div class="step"><h3>Read today's setups</h3><p>After each NSE close the site lists the Nifty 500 stocks that matched a rule. Sort by <b>Expected</b> to see the strongest simulated edge first.</p></div>
+        <div class="step"><h3>Read today's setups</h3><p>After each NSE close the site lists the Nifty 750 stocks that matched a rule. Sort by <b>Expected</b> to see the strongest simulated edge first.</p></div>
         <div class="step"><h3>Open one and check the evidence</h3><p>See the rules it passed, every past trade of the same setup on that stock, the simulated odds and the latest headlines.</p></div>
         <div class="step"><h3>Simulate and size it</h3><p>Press <b>Simulate &amp; size</b>, adjust the levels, and enter your capital and risk per trade to see the share count and the loss if invalidated.</p></div>
         <div class="step"><h3>Watch before you act</h3><p>Star setups for your watchlist and follow <b>Past picks</b> for a few weeks. Paper-trade first. This is education, not advice.</p></div>
@@ -415,7 +415,7 @@
     <section id="g-how" aria-labelledby="g-how-h">
       <h2 id="g-how-h">How it works</h2>
       <div class="flow" role="list">
-        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><b>Yahoo Finance</b><span>5 years of daily prices for the Nifty 500, adjusted for splits and dividends.</span></div>
+        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><b>Yahoo Finance</b><span>5 years of daily prices for the Nifty 750, adjusted for splits and dividends.</span></div>
         <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
         <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><b>NSE official files</b><span>The latest days are checked against NSE's bhavcopy; missing or wrong bars are replaced with NSE's.</span></div>
         <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>

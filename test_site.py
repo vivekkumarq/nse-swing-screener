@@ -139,7 +139,7 @@ def run(page, label, mobile):
     expect(page.locator("#check-msg")).to_have_class(re.compile("error"))
     page.fill("#c-sym", "NOTASTOCK")
     page.locator("#c-sym").press("Enter")
-    expect(page.locator("#check-msg")).to_contain_text("not in today's Nifty 500 scan")
+    expect(page.locator("#check-msg")).to_contain_text("not in today's Nifty 750 scan")
     no_sideways_scroll(page, f"{label} check")
 
     # Long term: yardstick, the screen re-checked on past dates, today's list (top 25, then all).
