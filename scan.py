@@ -45,6 +45,8 @@ WARMUP = 200                     # bars before the 200 EMA is trusted
 N_PATHS, MC_LOOKBACK = 10_000, 250
 CHART_BARS = 260
 THIN = 5                         # fewer past trades than this = thin evidence
+REPLAY_DAYS = 365                # the Past picks replay covers the year before the site went live
+LT_CHECKS = (250, 500)           # the long-term screen is also re-run as it stood 1 and 2 years ago
 
 
 def indicators(df):
@@ -367,9 +369,98 @@ def history_files():
     return sorted(HISTORY.glob("*.json"))
 
 
-def grade_history(frames):
+def nifty_change(nc, start, end=None):
+    """Nifty 50 % change from the close of `start` to the close of `end` (default: the latest), or None."""
+    if nc is None or not len(nc):
+        return None
+    a, b = nc.asof(pd.Timestamp(start)), nc.iloc[-1] if end is None else nc.asof(pd.Timestamp(end))
+    return None if pd.isna(a) or pd.isna(b) else round(float(b / a - 1) * 100, 2)
+
+
+def pct_return(R, entry, stop):
+    """A result in R as the % return on the money put in (after the same costs)."""
+    return R * (entry - stop) / entry
+
+
+def replay_trades(x, sig, lo, hi, nc=None):
+    """The picks these rules would have shown on each day in [lo, hi), one position per stock and setup at a
+    time, graded exactly like the live picks: [date, entry, exit date, exit price, outcome, return %, Nifty %]."""
+    O, H, L, C, A = (x[k].to_numpy() for k in OHLC + ["atr"])
+    out, free = [], 0
+    for i in np.flatnonzero(sig[:-1]):
+        d = x.index[i]
+        if i < free or d < lo or d >= hi:
+            continue
+        entry, stop, target = levels(C[i], A[i])
+        w = slice(i + 1, i + 1 + MAX_DAYS)
+        r, o, held = exit_outcome(entry, stop, target, O[w], H[w], L[w], C[w])
+        ret, end = pct_return(float(r[0]), entry, stop), x.index[i + held[0]]
+        out.append([str(d.date()), round(float(entry), 2), str(end.date()), round(float(entry * (1 + ret + COST)), 2),
+                    str(o[0]), round(ret * 100, 2), nifty_change(nc, d, end)])
+        free = i + 1 + held[0]
+    return out
+
+
+def compounder(c):
+    """Long-run record of a price series: yearly growth (CAGR), years that ended up, worst fall, volatility."""
+    yrs = (c.index[-1] - c.index[0]).days / 365.25
+    yearly = [c.iloc[-1 - 250 * k] / c.iloc[-1 - 250 * (k + 1)] - 1 for k in range(int(yrs)) if 250 * (k + 1) < len(c)]
+    return {"cagr": float((c.iloc[-1] / c.iloc[0]) ** (1 / yrs) - 1), "yrs": yrs, "up": int(sum(y > 0 for y in yearly)),
+            "n": len(yearly), "dd": float((c / c.cummax() - 1).min()), "vol": float(c.pct_change().std() * 250 ** 0.5)}
+
+
+def steady(st, bench_cagr):
+    """The long-term screen: grew faster than Nifty, rose in all but at most one year, never fell more than 45%."""
+    return st["n"] >= 2 and st["cagr"] > bench_cagr and st["up"] >= st["n"] - 1 and st["dd"] > -0.45
+
+
+def long_term_report(stocks, nc):
+    """stocks: {sym: (name, industry, frame with Close, ema200, turnover)}. The steady-compounder screen today,
+    and the same screen as it stood 1 and 2 years ago with what its picks did next, against Nifty 50."""
+    def screen(cut, min_years):
+        picks, everyone = [], []
+        for sym, (name, industry, x) in stocks.items():
+            y = x.iloc[:len(x) - cut] if cut else x
+            if len(y) < 2 or (y.index[-1] - y.index[0]).days / 365.25 < min_years:
+                continue
+            later = float(x.Close.iloc[-1] / y.Close.iloc[-1] - 1) if cut else None
+            everyone.append(later)
+            st, last = compounder(y.Close), y.iloc[-1]
+            if steady(st, compounder(nc.loc[y.index[0]:y.index[-1]])["cagr"]) and last.Close > last.ema200 \
+                    and last.turnover >= MIN_TURNOVER:
+                picks.append((sym, name, industry, st, float(y.Close.iloc[-1] / y.Close.iloc[0]), later))
+        return picks, everyone
+
+    now, _ = screen(0, 4.5)
+    rows = sorted(({"sym": s, "name": n, "industry": i, "cagr": round(st["cagr"] * 100, 1), "up": st["up"], "years": st["n"],
+                    "dd": round(st["dd"] * 100, 1), "vol": round(st["vol"] * 100, 1), "grew": round(g, 2),
+                    "score": round(st["cagr"] / st["vol"], 2)} for s, n, i, st, g, _ in now), key=lambda r: -r["score"])
+    checks = []
+    for cut in LT_CHECKS:
+        picks, everyone = screen(cut, 2.5)
+        if not picks:
+            continue
+        on = nc.index[nc.index <= stocks[picks[0][0]][2].index[-1 - cut]][-1]
+        fwd = [p[5] for p in picks]
+        checks.append({
+            "date": str(on.date()), "picks": len(picks), "avg": round(float(np.mean(fwd)) * 100, 1),
+            "nifty": nifty_change(nc, on), "all": round(float(np.mean(everyone)) * 100, 1),
+            "beat": round(float(np.mean([f * 100 > (nifty_change(nc, on) or 0) for f in fwd])), 3),
+            "list": sorted(([p[0], round(p[5] * 100, 1)] for p in picks), key=lambda q: -q[1]),
+        })
+    n5 = compounder(nc)
+    months = nc.groupby(nc.index.to_period("M")).head(1).iloc[-60:]  # first close of each of the last 60 months
+    return {"stocks": rows, "checks": checks,
+            "nifty": {"cagr": round(n5["cagr"] * 100, 1), "dd": round(n5["dd"] * 100, 1), "years": round(n5["yrs"], 1),
+                      "up": n5["up"], "n": n5["n"], "from": str(nc.index[0].date())},
+            "sip": {"monthly": 5000, "months": len(months), "from": str(months.index[0].date()),
+                    "invested": 5000 * len(months), "value": round(float((5000 / months).sum() * nc.iloc[-1]))}}
+
+
+def grade_history(frames, nc=None):
     """Grade every recorded match on the bars that followed it. Prices are rescaled so the signal-day
-    close equals the recorded entry, which keeps grading right after later splits or dividends."""
+    close equals the recorded entry, which keeps grading right after later splits or dividends.
+    Each pick also gets its exit (or latest) price, its % return and Nifty 50's % change over the same days."""
     trades = []
     for f in history_files():
         rec = json.loads(f.read_text())
@@ -379,10 +470,13 @@ def grade_history(frames):
             if x is None or day not in x.index:
                 continue
             after = x[x.index > day].iloc[:MAX_DAYS][OHLC] * (m["entry"] / x.at[day, "Close"])
-            t = {**m, "date": rec["date"], "outcome": "open", "R": None, "exit": None}
+            t = {**m, "date": rec["date"], "outcome": "open", "R": None, "exit": None, "px": None, "ret": None, "nifty": None}
             if len(after):
                 r, out, held = exit_outcome(m["entry"], m["stop"], m["target"], *(after[k].to_numpy() for k in OHLC))
-                t.update(outcome=str(out[0]), R=round(float(r[0]), 2), exit=str(after.index[held[0] - 1].date()))
+                end, ret = after.index[held[0] - 1], pct_return(float(r[0]), m["entry"], m["stop"])
+                t.update(outcome=str(out[0]), R=round(float(r[0]), 2), exit=str(end.date()),
+                         px=round(m["entry"] * (1 + ret + COST), 2), ret=round(ret * 100, 2),
+                         nifty=nifty_change(nc, rec["date"], end))
             trades.append(t)
     closed = sorted((t for t in trades if t["outcome"] != "open"), key=lambda t: t["exit"])
     equity, cum = {}, 0.0
@@ -438,7 +532,10 @@ def main():
     # The most common last bar, not the newest: Yahoo sometimes ships a stray bar for a few tickers.
     bar_date = pd.Series([df.index[-1] for df in frames.values()]).mode()[0]
 
-    matches, market = [], []
+    matches, market, replay, long_term = [], [], [], {}
+    nc = nifty.Close if nifty is not None else None
+    live_from = pd.Timestamp(history_files()[0].stem) if history_files() else pd.Timestamp(bar_date)
+    replay_from = live_from - pd.Timedelta(days=REPLAY_DAYS)
     for sym, name, industry in uni.itertuples(index=False):
         x = frames.get(sym + ".NS")
         if x is None or len(x) < WARMUP + MAX_DAYS or x.index[-1] != bar_date:
@@ -452,8 +549,10 @@ def main():
                                   chart[["ema20", "ema50", "ema200"]].round(2).to_numpy().tolist())])
         last = x.iloc[-1]
         market.append(stock_summary(x, sym, name, industry))
+        long_term[sym] = (name, industry, x[["Close", "ema200", "turnover"]])
         for setup, rules in setups(x).items():
             sig = signals(rules)
+            replay += [[t[0], sym, setup, *t[1:]] for t in replay_trades(x, sig, replay_from, live_from, nc)]
             if not sig[-1]:
                 continue
             entry, stop, target = (round(float(v), 2) for v in levels(last.Close, last.atr))
@@ -507,7 +606,7 @@ def main():
         regime = {"nifty": round(close, 2), "ema200": round(e200, 2), "above": close > e200, "date": str(c.index[-1].date()),
                   "d1": change(c, 1), "w1": change(c, 5), "m1": change(c, 21), "y1": change(c, 250)}
 
-    track = grade_history(frames)
+    track = grade_history(frames, nc)
     timings["total"] = round(time.perf_counter() - started, 1)
     # One id for this update, written into every data file, so the page can prove they belong together.
     build = (f"{os.environ['GITHUB_RUN_ID']}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}" if os.environ.get("GITHUB_RUN_ID")
@@ -537,6 +636,11 @@ def main():
     })
     write_json(SITE_DATA / "market.json", market)
     write_json(SITE_DATA / "track.json", track)
+    replay.sort(key=lambda t: t[0], reverse=True)
+    write_json(SITE_DATA / "replay.json", {"build": build, "from": str(replay_from.date()), "to": str(live_from.date()),
+                                           "cols": ["date", "sym", "setup", "entry", "exit", "px", "outcome", "ret", "nifty"],
+                                           "trades": replay})
+    write_json(SITE_DATA / "longterm.json", {"build": build, **(long_term_report(long_term, nc) if nc is not None else {})})
     # Written last: the page reads this first, then loads every data file of this one build together, so it
     # never mixes files from two runs, and an open page notices new builds and refreshes itself.
     write_json(SITE_DATA / "version.json", {

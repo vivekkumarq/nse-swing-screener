@@ -7,7 +7,8 @@ An educational screener for Nifty 500 stocks. After every NSE trading day it lis
 - a **5-year backtest** of the same setup on the same stock, trade by trade,
 - **10,000 simulated futures** (Monte Carlo) showing how often the target came before the invalidation level,
 - the **latest headlines** about the company, tagged for tone and events,
-- a public **track record** that grades every match the site has ever shown. Nothing is removed.
+- a public **Past picks** report that grades every match the site has ever shown, in rupees and against Nifty 50 over the same days, plus the same rules replayed over the year before launch. Nothing is removed,
+- a **Long term** screen of steady compounders, checked against what the same screen's picks did when run 1 and 2 years ago.
 
 Prices come from Yahoo Finance and are **checked against NSE's official end-of-day files** on every run.
 
@@ -24,7 +25,8 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 | **Today's setups** | A summary of the day, KPI tiles with a market-breadth gauge, the three setups with the strongest simulated edge, then every match as a card (odds ring, 60-day sparkline, levels, backtest, headline count) or as a table. Filter by setup, sector, thin evidence or watchlist, sort, export CSV. Opening a match slides in a detail panel: candlestick chart with EMA 20/50/200 and volume, the rules it passed with their values, the odds breakdown, every past trade and the latest headlines, with next/previous navigation. |
 | **Market** | Nifty 50, advancers and decliners, stocks above their 50- and 200-day EMA, 52-week highs and lows, a sector treemap (size = number of stocks, colour = average return) for 1 day, week, month or year, top gainers and losers, market headlines, and a sortable table of all Nifty 500 stocks. |
 | **Check a trade** | Your own entry, invalidation and target on any Nifty 500 stock, run through 10,000 simulated paths in your browser: a price fan chart, the distribution of results in R, and position sizing from your capital and risk per trade. Every check has a shareable link. |
-| **Track record** | Cumulative result in R, results by setup, and every recorded match with its outcome. |
+| **Long term** | Nifty 50 growth per year and a ₹5,000-a-month index SIP as the yardstick; the steady-compounder screen re-run as of 1 and 2 years ago and what its picks did next (including when they did worse); today's list ranked by growth per unit of swing. |
+| **Past picks** | Every live pick with the price it was shown at, where it was sold (or today's price), the outcome, return and profit or loss for an amount you choose, next to Nifty 50 over the same days. Below it, the same rules replayed over the year before launch: totals, month by month, best and worst picks, and the caveats. |
 | **Guide** | How to start, how it works, **live data status** (when the data was fetched, NSE verification, coverage, news, run time, auto-update status and a link to the run log), questions and answers, the algorithms, the rules, a glossary and the disclaimer. |
 
 **Also:**
@@ -124,7 +126,8 @@ Results are in **R**, where 1R is the distance from entry to invalidation. A day
 | Monte Carlo | 10,000 × 20 bootstrap in one NumPy array, exits found with vectorised `argmax` | a few ms per setup |
 | News | 8 Google News searches at a time | ~1 s |
 | Freshness check | A few HEAD requests to NSE and one read of the live site | ~5 s, every 30 min |
-| Track record | Each match graded once, rescaled so later splits can't break it | O(matches × 20) |
+| Past picks | Each match graded once, rescaled so later splits can't break it; the year before launch replayed with the same exit rule, one position per stock and setup | O(matches × 20) |
+| Long term | 5-year growth, years up, worst fall and swings per stock; the screen re-run as of 1 and 2 years ago | O(n) per stock |
 | Browser simulation | The same algorithm in JavaScript (`site/sim.js`) with seeded random numbers | tens of ms |
 
 The same exit function decides the backtest, the Monte Carlo and the track record, so all three measure exactly the same thing. A typical run takes about a minute; scanning and simulating all ~490 stocks takes about 10 seconds of it. The rest is downloading.

@@ -95,4 +95,26 @@ assert headline_events("Q2 results: profit up; board declares dividend") == ["Re
 assert company_query("Multi Commodity Exchange of India Ltd.") == '"Multi Commodity Exchange of India"'
 assert company_query("Bajaj Holdings & Investment Limited") == '"Bajaj Holdings & Investment"'
 
+# Past picks and long-term maths.
+from scan import compounder, nifty_change, pct_return, replay_trades, steady
+
+days = pd.bdate_range("2020-01-01", periods=1300)
+rising = pd.Series(np.linspace(100, 300, 1300), index=days)
+st = compounder(rising)
+assert st["up"] == st["n"] == 4 and st["dd"] == 0 and 0.2 < st["cagr"] < 0.25, st
+assert steady(st, 0.10) and not steady(st, 0.50)                    # must beat Nifty's growth
+fell = rising.copy(); fell.iloc[600:700] *= 0.4
+assert compounder(fell)["dd"] < -0.45 and not steady(compounder(fell), 0.0)  # a 60% fall disqualifies
+assert abs(pct_return(1.5, 100, 90) - 0.15) < 1e-12
+assert nifty_change(rising, days[0], days[-1]) == 200.0
+
+C = 100.0 + np.arange(30)
+bars = pd.DataFrame({"Open": C, "High": C * 1.01, "Low": C * 0.99, "Close": C, "atr": 1.0}, index=days[:30])
+sig = np.zeros(30, bool); sig[[5, 6, 20]] = True
+picks = replay_trades(bars, sig, days[0], days[15])
+assert len(picks) == 1, picks                                        # day 6 overlaps day 5; day 20 is after the window
+date, entry, exit_day, px, outcome, ret, nifty = picks[0]
+assert (date, entry, exit_day, outcome, nifty) == (str(days[5].date()), 105.0, str(days[7].date()), "target", None), picks
+assert px == 108.0 and ret == round(pct_return(1.5 - COST * 105 / 2, 105, 103) * 100, 2), picks
+
 print("all checks passed")

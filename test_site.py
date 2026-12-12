@@ -20,9 +20,11 @@ S = json.loads((SITE / "data/setups.json").read_text(encoding="utf-8"))
 M = json.loads((SITE / "data/market.json").read_text(encoding="utf-8"))
 T = json.loads((SITE / "data/track.json").read_text(encoding="utf-8"))
 V = json.loads((SITE / "data/version.json").read_text(encoding="utf-8"))
+REPLAY = json.loads((SITE / "data/replay.json").read_text(encoding="utf-8"))
+LONG = json.loads((SITE / "data/longterm.json").read_text(encoding="utf-8"))
 THEMES = ["system", "light", "dark", "midnight", "ocean", "forest", "sunset", "graphite", "paper", "rose", "arctic", "contrast"]
 FONTS = ["system", "inter", "manrope", "grotesk", "plex", "nunito", "serif", "lexend", "atkinson", "mono"]
-TABS = ["today", "market", "check", "track", "guide"]
+TABS = ["today", "market", "long", "check", "track", "guide"]
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -140,14 +142,37 @@ def run(page, label, mobile):
     expect(page.locator("#check-msg")).to_contain_text("not in today's Nifty 500 scan")
     no_sideways_scroll(page, f"{label} check")
 
-    # Track record and Guide.
+    # Long term: yardstick, the screen re-checked on past dates, today's list (top 25, then all).
+    page.locator("#tab-long").click()
+    expect(page.locator("#l-kpis .kpi")).to_have_count(3)
+    expect(page.locator("#l-checks .check-card")).to_have_count(len(LONG["checks"]))
+    expect(page.locator("#t-long tbody tr")).to_have_count(min(25, len(LONG["stocks"])))
+    if len(LONG["stocks"]) > 25:
+        page.locator("#l-more").click()
+        expect(page.locator("#t-long tbody tr")).to_have_count(len(LONG["stocks"]))
+    no_sideways_scroll(page, f"{label} long term")
+
+    # Past picks: every live pick in rupees, the amount control, and the replay of the year before launch.
     page.locator("#tab-track").click()
-    check(page.locator("#t-track tbody tr").count() == len(T["trades"]), "one row per recorded match")
+    expect(page.locator("#t-track tbody tr")).to_have_count(min(20, len(T["trades"])))
+    if len(T["trades"]) > 20:
+        page.locator("#t-more").click()
+        expect(page.locator("#t-track tbody tr")).to_have_count(len(T["trades"]))
+    expect(page.locator("#r-kpis .kpi")).to_have_count(5)
+    months = {r[0][:7] for r in REPLAY["trades"]}
+    expect(page.locator("#r-months tbody tr")).to_have_count(len(months))
+    pl = lambda: page.locator("#r-kpis .kpi").nth(2).locator(".kpi-value").inner_text()
+    before = pl()
+    page.fill("#t-amount", "20000")
+    page.locator("#t-amount").press("Enter")
+    page.wait_for_function("JSON.parse(localStorage.getItem('pickAmount')) === 20000")
+    expect(page.locator("#r-kpis .kpi").nth(2).locator(".kpi-value")).not_to_have_text(before)
+    no_sideways_scroll(page, f"{label} past picks")
     page.locator("#tab-guide").click()
     check(page.locator("#g-status .kpi").count() == 7, "data status tiles")
     expect(page.locator("#g-status")).to_contain_text(re.compile(r"Verified|Partly verified|Unavailable"))
-    check(page.locator("#g-faq-list details").count() == 8, "questions")
-    check(page.locator("#g-algo-table tbody tr").count() == 9, "algorithm table")
+    check(page.locator("#g-faq-list details").count() == 9, "questions")
+    check(page.locator("#g-algo-table tbody tr").count() == 10, "algorithm table")
     page.locator("#bench").click()
     expect(page.locator("#bench-out")).to_contain_text("ms")
     no_sideways_scroll(page, f"{label} guide")

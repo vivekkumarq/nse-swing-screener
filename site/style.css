@@ -790,3 +790,31 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0.08rem 0.4rem; border: 
   .app { display: block; }
   body { background: #fff; }
 }
+
+/* ---------- past picks and long term ---------- */
+.section-head h2 small { font-size: 0.8rem; font-weight: 500; color: var(--muted); margin-left: 0.35rem; }
+.amount { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; }
+.amount p { margin: 0; flex: 1 1 26rem; min-width: 0; }
+.amount label { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-weight: 600; }
+.rupee-in { display: inline-flex; align-items: center; gap: 0.3rem; }
+.rupee-in input { width: 9rem; font-variant-numeric: tabular-nums; }
+.replay-head { margin-top: 2.6rem; padding-top: 1.6rem; border-top: 1px solid var(--line); }
+.replay-grid { display: grid; gap: 0; }
+.ext-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: 0 var(--gap); }
+.ext-cols h4 { margin: 0.4rem 0 0.5rem; font-size: 0.85rem; color: var(--muted); }
+@container (max-width: 36rem) { .narrow-hide, .barcell .bar { display: none; } }
+.replay-grid > .card { min-width: 0; }
+.bar { display: inline-block; flex: none; height: 0.5rem; width: calc(var(--w) * 0.05rem); min-width: 2px; border-radius: 3px; background: var(--muted); opacity: 0.75; }
+.bar.pos { background: var(--up); }
+.bar.neg { background: var(--down); }
+.barcell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 0.45rem; }
+.extremes { list-style: none; padding: 0; margin: 0 0 0.9rem; display: grid; gap: 0.35rem; }
+.extremes li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.75rem; padding: 0.4rem 0.6rem; border-radius: var(--radius-sm); background: var(--surface-2); min-width: 0; }
+.extremes li span { min-width: 0; overflow-wrap: anywhere; }
+.extremes small { color: var(--muted); }
+.checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: var(--gap); }
+.checks .card { margin-top: 0; min-width: 0; }
+.check-card h3 { margin-top: 0; }
+.cmp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.2rem 0.75rem; margin: 0.45rem 0; }
+.cmp-row .bar { grid-column: 1 / -1; height: 0.45rem; width: calc(var(--w) * 1%); max-width: 100%; }
+.long-intro p { margin: 0; }

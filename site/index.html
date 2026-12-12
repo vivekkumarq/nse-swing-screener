@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="build" content="__BUILD__">
 <title>NSE Swing Screener · Nifty 500 setups, backtests, simulations and news</title>
-<meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, each with a 5-year backtest, 10,000-path Monte Carlo odds, the latest headlines and a public track record. Prices verified against NSE.">
+<meta name="description" content="Educational screener: Nifty 500 stocks that matched rule-based swing setups, each with a 5-year backtest, 10,000-path Monte Carlo odds, the latest headlines , a public report of every past pick in rupees, and a long-term screen. Prices verified against NSE.">
 <meta name="theme-color" content="#f4f6f9">
 <meta property="og:title" content="NSE Swing Screener">
 <meta property="og:description" content="Nifty 500 swing setups with backtests, 10,000-path simulations, news and a public track record. Educational, not advice.">
@@ -106,8 +106,9 @@
     <nav class="nav" role="tablist" aria-label="Sections" aria-orientation="vertical">
       <button role="tab" id="tab-today" aria-controls="today" aria-selected="true" data-tab="today"><svg class="ic" aria-hidden="true"><use href="#i-today"/></svg><span class="full">Today's setups</span><span class="short">Today</span><span class="count" id="count-today"></span></button>
       <button role="tab" id="tab-market" aria-controls="market" aria-selected="false" tabindex="-1" data-tab="market"><svg class="ic" aria-hidden="true"><use href="#i-market"/></svg><span>Market</span></button>
+      <button role="tab" id="tab-long" aria-controls="long" aria-selected="false" tabindex="-1" data-tab="long"><svg class="ic" aria-hidden="true"><use href="#i-trend"/></svg><span class="full">Long term</span><span class="short">Long</span></button>
       <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" tabindex="-1" data-tab="check"><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg><span class="full">Check a trade</span><span class="short">Simulate</span></button>
-      <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track"><svg class="ic" aria-hidden="true"><use href="#i-trend"/></svg><span class="full">Track record</span><span class="short">Record</span></button>
+      <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span class="full">Past picks</span><span class="short">Past</span></button>
       <button role="tab" id="tab-guide" aria-controls="guide" aria-selected="false" tabindex="-1" data-tab="guide"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Guide</span></button>
     </nav>
     <div class="side-watch">
@@ -152,7 +153,7 @@
             <ol>
               <li>Open a setup to see why it matched</li>
               <li>Press <b>Simulate &amp; size</b> to test it 10,000 times</li>
-              <li>Check the <b>Track record</b> before trusting any rule</li>
+              <li>Check <b>Past picks</b>: what every earlier pick did, in rupees</li>
             </ol>
           </div>
           <div class="row">
@@ -313,18 +314,19 @@
   </section>
 
   <section id="track" role="tabpanel" aria-labelledby="tab-track" hidden>
-    <p class="muted">Every match the site has shown, graded on the bars that came after it: target first, invalidation first, or a time exit after 20 trading days. Nothing is removed.</p>
-    <div class="kpis" id="t-kpis"></div>
-    <div class="card" id="t-equity-card" hidden>
-      <h3>Cumulative result, in R</h3>
-      <div class="chart short" id="t-equity"></div>
+    <div class="card amount">
+      <p><b>Can you trust the picks?</b> Here is every stock this site has shown, what happened next, and what the money would have done. Nothing is removed. Each pick is closed the way its rule says: at the target, at the invalidation level, or after 20 trading days. Results include 0.25% costs.</p>
+      <label>Money in each pick <span class="rupee-in">₹<input type="number" id="t-amount" min="1000" max="10000000" step="1000" inputmode="numeric"></span></label>
     </div>
+
+    <div class="section-head"><h2>Live picks <small id="t-since"></small></h2></div>
+    <div class="kpis" id="t-kpis"></div>
     <div class="card" id="t-setups-card" hidden>
       <h3>By setup</h3>
-      <div class="tbl"><div class="tbl-in flat"><table class="data" id="t-setups"><thead><tr><th>Setup</th><th class="n">Closed</th><th class="n">Positive</th><th class="n">Average</th><th class="n">Total</th><th class="n">Open</th></tr></thead><tbody></tbody></table></div></div>
+      <div class="tbl"><div class="tbl-in flat"><table class="data" id="t-setups"><thead><tr><th>Setup</th><th class="n">Picks</th><th class="n">In profit</th><th class="n narrow-hide">Average</th><th class="n">Profit or loss</th><th class="n narrow-hide">Still open</th></tr></thead><tbody></tbody></table></div></div>
     </div>
     <div class="section-head">
-      <h2>All matches</h2>
+      <h2>Every live pick</h2>
       <div class="seg" role="group" aria-label="Outcome" id="f-outcome">
         <button type="button" aria-pressed="true" data-v="">All</button>
         <button type="button" aria-pressed="false" data-v="open">Open</button>
@@ -336,12 +338,56 @@
     <div class="tbl">
       <div class="tbl-in">
       <table class="data cards" id="t-track">
-        <thead><tr><th>Date</th><th>Stock</th><th>Setup</th><th class="n">Entry</th><th class="n">Invalidation</th><th class="n">Target</th><th>Outcome</th><th class="n">Result</th><th>Closed</th></tr></thead>
+        <thead><tr><th>Shown on</th><th>Stock</th><th>Setup</th><th class="n">Bought at</th><th class="n">Sold at / today</th><th>Outcome</th><th class="n">Return</th><th class="n">Profit or loss</th><th class="n">Nifty 50, same days</th></tr></thead>
         <tbody></tbody>
       </table>
       </div>
     </div>
     <p id="track-empty" class="empty" hidden></p>
+    <p class="small muted">A pick shown on the latest trading day has no result until the next day's prices are in.</p>
+    <p class="more"><button class="btn" type="button" id="t-more" hidden></button></p>
+
+    <div class="section-head replay-head"><h2>The same rules, replayed over the year before launch <small id="r-range"></small></h2></div>
+    <p class="muted">The site went live on <span id="r-live"></span>, so the live list is short. The rules are fixed and use only prices up to each day, so they were run again on every trading day of the year before, with one position per stock and setup at a time, and graded the same way. This shows how the rules behave over hundreds of picks. It is a replay, not picks anyone saw at the time.</p>
+    <div class="kpis" id="r-kpis"></div>
+    <div class="replay-grid">
+      <div class="card">
+        <h3>Month by month</h3>
+        <div class="tbl"><div class="tbl-in flat"><table class="data" id="r-months"><thead><tr><th>Month</th><th class="n narrow-hide">Picks</th><th class="n">In profit</th><th class="n">Profit or loss</th><th class="n">Nifty 50, same money</th></tr></thead><tbody></tbody></table></div></div>
+      </div>
+      <div class="card">
+        <h3>Best and worst picks</h3>
+        <div class="ext-cols">
+          <div><h4>Best 5</h4><ol class="extremes" id="r-best"></ol></div>
+          <div><h4>Worst 5</h4><ol class="extremes" id="r-worst"></ol></div>
+        </div>
+      </div>
+    </div>
+    <p class="small muted" id="r-notes">Fair warnings about the replay: it uses today's Nifty 500 list, so companies that dropped out of the index are missing, which flatters it. It assumes you could buy at the close of the day the pick appeared, and costs beyond 0.25% are not modelled. Adding up every pick assumes money for all of them at once.</p>
+  </section>
+
+  <section id="long" role="tabpanel" aria-labelledby="tab-long" hidden>
+    <div class="card long-intro">
+      <p><b>An honest start.</b> No one can tell you which stock will give a very good profit. What prices can show is which companies have grown steadily for years, and whether picking stocks that way has worked before. Over long periods many people do no better than a low-cost Nifty 50 index fund, so that is the yardstick for everything on this page. Educational information, not advice.</p>
+    </div>
+    <div class="kpis" id="l-kpis"></div>
+
+    <div class="section-head"><h2>Did this screen work before?</h2></div>
+    <p class="muted">The same screen was run as it stood 1 and 2 years ago, using only prices up to that day. Here is what its picks did afterwards.</p>
+    <div class="checks" id="l-checks"></div>
+
+    <div class="section-head"><h2>Steady compounders today</h2></div>
+    <p class="muted" id="l-rules"></p>
+    <div class="tbl">
+      <div class="tbl-in">
+      <table class="data cards" id="t-long">
+        <thead><tr><th class="n">#</th><th>Stock</th><th>Sector</th><th class="n">Yearly growth</th><th class="n">Years up</th><th class="n">Worst fall</th><th class="n">Yearly swings</th><th class="n">₹10,000 became</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      </div>
+    </div>
+    <p class="more"><button class="btn" type="button" id="l-more" hidden></button></p>
+    <p class="small muted">Prices of stocks include dividends; the Nifty 50 figures do not (about 1–1.5% a year more), so the comparison slightly favours the stocks. Past growth does not continue by itself: a company's business, debt and valuation matter, and this page looks only at prices.</p>
   </section>
 
   <section id="guide" role="tabpanel" aria-labelledby="tab-guide" class="guide" hidden>
@@ -362,7 +408,7 @@
         <div class="step"><h3>Read today's setups</h3><p>After each NSE close the site lists the Nifty 500 stocks that matched a rule. Sort by <b>Expected</b> to see the strongest simulated edge first.</p></div>
         <div class="step"><h3>Open one and check the evidence</h3><p>See the rules it passed, every past trade of the same setup on that stock, the simulated odds and the latest headlines.</p></div>
         <div class="step"><h3>Simulate and size it</h3><p>Press <b>Simulate &amp; size</b>, adjust the levels, and enter your capital and risk per trade to see the share count and the loss if invalidated.</p></div>
-        <div class="step"><h3>Watch before you act</h3><p>Star setups for your watchlist and follow the <b>Track record</b> for a few weeks. Paper-trade first. This is education, not advice.</p></div>
+        <div class="step"><h3>Watch before you act</h3><p>Star setups for your watchlist and follow <b>Past picks</b> for a few weeks. Paper-trade first. This is education, not advice.</p></div>
       </div>
     </section>
 
@@ -628,7 +674,7 @@
     </header>
     <dl class="keys">
       <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search stocks and actions</dd>
-      <dt><kbd>1</kbd> – <kbd>5</kbd></dt><dd>Switch sections</dd>
+      <dt><kbd>1</kbd> – <kbd>6</kbd></dt><dd>Switch sections</dd>
       <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next / previous setup</dd>
       <dt><kbd>W</kbd></dt><dd>Add or remove the open setup from your watchlist</dd>
       <dt><kbd>V</kbd></dt><dd>Cards or table view</dd>

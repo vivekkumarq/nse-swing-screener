@@ -16,6 +16,8 @@ const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '');
 const signed = (v, d = 1) => (v == null ? '–' : sign(v) + Math.abs(v * 100).toFixed(d) + '%');
 const fmtR = (v) => (v == null ? '–' : sign(v) + Math.abs(v).toFixed(2) + 'R');
 const tone = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+const money = (v) => (v == null ? '–' : (v > 0 ? '+' : '') + rupees(v)); // signed rupees, whole
+const pctPts = (v, d = 1) => (v == null ? '–' : sign(v) + Math.abs(v).toFixed(d) + '%'); // v already in %
 let compactFmt = null; // created on first use: building it loads locale data, which is slow on phones
 const compact = (v) => (compactFmt ||= new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 })).format(v);
 const mean = (a) => a.reduce((s, x) => s + x, 0) / (a.length || 1);
@@ -42,9 +44,9 @@ const hexA = (hex, a) => {
 const load = (p) => fetch(p).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${p.split('?')[0]} (${r.status})`))));
 const OUTCOME = { target: 'Target', stop: 'Invalidated', time: 'Time exit', open: 'Open' };
 const PERIOD = { d1: '1 day', w1: '1 week', m1: '1 month', y1: '1 year' };
-const TABS = ['today', 'market', 'check', 'track', 'guide'];
-const TAB_NAME = { today: "Today's setups", market: 'Market', check: 'Check a trade', track: 'Track record', guide: 'Guide' };
-const TAB_ICON = { today: 'today', market: 'market', check: 'flask', track: 'trend', guide: 'book' };
+const TABS = ['today', 'market', 'long', 'check', 'track', 'guide'];
+const TAB_NAME = { today: "Today's setups", market: 'Market', long: 'Long term', check: 'Check a trade', track: 'Past picks', guide: 'Guide' };
+const TAB_ICON = { today: 'today', market: 'market', long: 'trend', check: 'flask', track: 'check', guide: 'book' };
 const PAGE_BUILD = document.querySelector('meta[name="build"]')?.content || '__BUILD__';
 
 let S, M, T; // setups.json, market.json, track.json
@@ -57,6 +59,17 @@ const loadBars = (sym) => {
     barsCache.set(sym, load(`data/px/${encodeURIComponent(sym)}.json${q}`).catch((e) => { barsCache.delete(sym); throw e; }));
   }
   return barsCache.get(sym);
+};
+
+// Files only some sections need, loaded the first time they are opened, always for the build on screen.
+const extraCache = new Map();
+const loadExtra = (name) => {
+  const key = `${name}@${ver.build}`;
+  if (!extraCache.has(key)) {
+    const q = ver.build ? `?v=${encodeURIComponent(ver.build)}` : '';
+    extraCache.set(key, load(`data/${name}.json${q}`).catch((e) => { extraCache.delete(key); throw e; }));
+  }
+  return extraCache.get(key);
 };
 
 function ago(iso) {
@@ -285,21 +298,6 @@ async function priceChart(el, bars, lv) {
   };
   show(bars.at(-1));
   chart.subscribeCrosshairMove((p) => show(byTime.get(timeKey(p.time)) || bars.at(-1)));
-  chart.timeScale().fitContent();
-}
-
-async function equityChart(el) {
-  const up = cssVar('--up'), down = cssVar('--down');
-  const chart = await makeChart(el);
-  const s = chart.addSeries(window.LightweightCharts.BaselineSeries, {
-    baseValue: { type: 'price', price: 0 }, lineWidth: 2,
-    topLineColor: up, topFillColor1: hexA(up, 0.28), topFillColor2: hexA(up, 0.04),
-    bottomLineColor: down, bottomFillColor1: hexA(down, 0.04), bottomFillColor2: hexA(down, 0.28),
-    priceFormat: { type: 'custom', formatter: (v) => fmtR(v), minMove: 0.01 },
-  });
-  const start = T.trades.reduce((d, t) => (t.date < d ? t.date : d), T.equity[0][0]);
-  const points = start < T.equity[0][0] ? [[start, 0], ...T.equity] : T.equity; // the curve starts at 0R
-  s.setData(points.map(([time, value]) => ({ time, value })));
   chart.timeScale().fitContent();
 }
 
@@ -544,7 +542,8 @@ function renderBanner() {
 const st = {
   today: { sort: 'expR', dir: -1, setup: '', sector: '', q: '', thin: false, watch: false, sel: null },
   market: { sort: prefs.period, dir: -1, sector: '', q: '', watch: false, all: false },
-  track: { outcome: '' },
+  track: { outcome: '', all: false, amount: Math.max(1000, +localStorage.getItem('pickAmount') || 10000) },
+  long: { all: false },
 };
 const TODAY_SORT = { sym: (m) => m.sym, pTarget: (m) => m.mc.pTarget, expR: (m) => m.mc.expR, avgR: (m) => m.bt.avgR, news: (m) => m.news?.items.length ?? 0 };
 
@@ -1060,49 +1059,141 @@ function histChart(el, sim) {
   });
 }
 
-/* ---------- track record ---------- */
-function renderTrack() {
-  const { summary: s, trades, equity } = T;
-  const first = trades.length ? trades.at(-1).date : null;
-  $('#t-kpis').innerHTML = [
-    kpi('Matches closed', num(s.closed), `${s.open} still open`, '', 'trend'),
-    kpi('Ended positive', s.win == null ? '–' : num(s.win, 'pct'), s.closed ? `of ${s.closed} closed matches` : 'waiting for the first close'),
-    kpi('Average result', `<span class="${tone(s.avgR)}">${s.avgR == null ? '–' : num(s.avgR, 'r')}</span>`, 'per closed match, after costs'),
-    kpi('Total', `<span class="${tone(s.totalR)}">${fmtR(s.totalR)}</span>`, 'summed across closed matches'),
-    kpi('Tracking since', first ? fmtShort(first) : '–', `${plural(trades.length, 'match')} recorded`, '', 'clock'),
-  ].join('');
-  countUp($('#t-kpis'));
-  $('#t-equity-card').hidden = !equity.length;
-  if (equity.length) draw($('#t-equity'), () => equityChart($('#t-equity')));
+/* ---------- past picks: every live pick and a replay of the rules, in rupees ---------- */
+// rows: picks with ret (% after costs, open ones at today's price) and nifty (% over the same days).
+function pickStats(rows, amount) {
+  const priced = rows.filter((t) => t.ret != null), closed = priced.filter((t) => t.outcome !== 'open');
+  return {
+    n: rows.length, priced: priced.length, closed: closed.length, open: rows.length - closed.length,
+    win: closed.length ? closed.filter((t) => t.ret > 0).length / closed.length : null,
+    pl: priced.reduce((a, t) => a + (amount * t.ret) / 100, 0),
+    nifty: priced.reduce((a, t) => a + (amount * (t.nifty ?? 0)) / 100, 0),
+  };
+}
+const plKpis = (s, amount, sub) => [
+  kpi('In profit', s.win == null ? '–' : pct(s.win), s.closed ? `of ${plural(s.closed, 'closed pick')}${s.open ? ` · ${s.open} still open` : ''}` : `${s.open} open, none closed yet`, '', 'check'),
+  kpi('Profit or loss', `<span class="${tone(s.pl)}">${money(s.pl)}</span>`, `₹${inr(amount, 0)} in each of ${plural(s.priced, 'pick')}${sub}`, '', 'trend'),
+  kpi('Same money in Nifty 50', `<span class="${tone(s.nifty)}">${money(s.nifty)}</span>`, 'bought and sold on the same days as each pick', '', 'market'),
+];
 
+function renderTrack() {
+  const amount = st.track.amount, trades = T.trades, first = trades.length ? trades.at(-1).date : null, s = pickStats(trades, amount);
+  $('#t-amount').value = amount;
+  $('#t-since').textContent = first ? `since ${fmtDay(first)}` : '';
+  $('#t-kpis').innerHTML = [
+    kpi('Picks shown', num(s.n), first ? `on ${new Set(trades.map((t) => t.date)).size} trading days` : 'none yet', '', 'today'),
+    ...plKpis(s, amount, '; open picks at today\'s price'),
+  ].join('');
   const setups = [...new Set(trades.map((t) => t.setup))];
   $('#t-setups-card').hidden = !trades.length;
   $('#t-setups tbody').innerHTML = setups.map((name) => {
-    const all = trades.filter((t) => t.setup === name), closed = all.filter((t) => t.outcome !== 'open'), rs = closed.map((t) => t.R);
-    const avg = rs.length ? mean(rs) : null, tot = rs.reduce((a, b) => a + b, 0);
-    return `<tr><td>${esc(name)}</td><td class="n">${closed.length}</td><td class="n">${rs.length ? pct(rs.filter((r) => r > 0).length / rs.length) : '–'}</td><td class="n ${tone(avg)}">${fmtR(avg)}</td><td class="n ${tone(tot)}">${rs.length ? fmtR(tot) : '–'}</td><td class="n">${all.length - closed.length}</td></tr>`;
+    const x = pickStats(trades.filter((t) => t.setup === name), amount);
+    return `<tr><td>${esc(name)}</td><td class="n">${x.n}</td><td class="n">${x.win == null ? '–' : pct(x.win)}</td><td class="n narrow-hide ${tone(x.pl)}">${x.priced ? money(x.pl / x.priced) : '–'}</td><td class="n ${tone(x.pl)}">${money(x.pl)}</td><td class="n narrow-hide">${x.open}</td></tr>`;
   }).join('');
   renderTrackTable();
+  renderReplay();
 }
 
 function renderTrackTable() {
-  const o = st.track.outcome, rows = T.trades.filter((t) => !o || t.outcome === o);
+  const o = st.track.outcome, amount = st.track.amount, all = T.trades.filter((t) => !o || t.outcome === o);
+  const rows = st.track.all ? all : all.slice(0, 20);
   $$('#f-outcome button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === o)));
   $('#t-track tbody').innerHTML = rows.map((t, k) => `<tr style="--i:${Math.min(k, 16)}">
-      <td data-label="Date">${fmtDay(t.date)}</td>
+      <td data-label="Shown on">${fmtDay(t.date)}</td>
       <td class="span2" data-label="Stock"><strong>${esc(t.sym)}</strong><small>${esc(bySym.get(t.sym)?.name || '')}</small></td>
       <td data-label="Setup">${esc(t.setup)}</td>
-      <td class="n" data-label="Entry">${inr(t.entry)}</td>
-      <td class="n" data-label="Invalidation">${inr(t.stop)}</td>
-      <td class="n" data-label="Target">${inr(t.target)}</td>
+      <td class="n" data-label="Bought at">₹${inr(t.entry)}</td>
+      <td class="n" data-label="Sold at / today">${t.px == null ? '–' : `₹${inr(t.px)}`}<small>${t.outcome === 'open' ? 'today' : t.exit ? fmtDay(t.exit) : ''}</small></td>
       <td data-label="Outcome">${outcome(t.outcome)}</td>
-      <td class="n ${t.outcome === 'open' ? '' : tone(t.R)}" data-label="Result">${t.R == null ? '–' : fmtR(t.R)}${t.outcome === 'open' && t.R != null ? '<small>so far</small>' : ''}</td>
-      <td data-label="Closed">${t.exit && t.outcome !== 'open' ? fmtDay(t.exit) : ''}</td>
+      <td class="n ${tone(t.ret)}" data-label="Return">${pctPts(t.ret)}</td>
+      <td class="n ${tone(t.ret)}" data-label="Profit or loss"><b>${t.ret == null ? '–' : money((amount * t.ret) / 100)}</b></td>
+      <td class="n" data-label="Nifty 50, same days">${pctPts(t.nifty)}</td>
     </tr>`).join('');
   $('#t-track').closest('.tbl').hidden = !rows.length;
+  $('#t-more').hidden = all.length <= 20;
+  $('#t-more').textContent = st.track.all ? 'Show the latest 20' : `Show all ${all.length} picks`;
   const empty = $('#track-empty');
   empty.hidden = rows.length > 0;
-  empty.textContent = T.trades.length ? 'No matches with this outcome yet.' : 'No matches recorded yet.';
+  empty.textContent = T.trades.length ? 'No picks with this outcome yet.' : 'No picks recorded yet.';
+}
+
+async function renderReplay() {
+  let R;
+  try { R = await loadExtra('replay'); } catch (e) { $('#r-kpis').innerHTML = `<p class="empty">The replay could not be loaded (${esc(e.message)}).</p>`; return; }
+  const amount = st.track.amount;
+  const rows = R.trades.map(([date, sym, setup, entry, exit, px, outcome, ret, nifty]) => ({ date, sym, setup, entry, exit, px, outcome, ret, nifty }));
+  const s = pickStats(rows, amount);
+  $('#r-range').textContent = `${fmtDay(R.from)} – ${fmtDay(R.to)}`;
+  $('#r-live').textContent = fmtDay(R.to);
+  $('#r-kpis').innerHTML = [
+    kpi('Picks in the replay', num(s.n), `${rows.filter((t) => t.setup === 'Breakout').length} breakouts · ${rows.filter((t) => t.setup === 'Trend pullback').length} pullbacks`, '', 'today'),
+    ...plKpis(s, amount, ''),
+    kpi('Average per pick', `<span class="${tone(s.pl)}">${s.priced ? money(s.pl / s.priced) : '–'}</span>`, `${pctPts(s.priced ? mean(rows.map((t) => t.ret)) : null, 2)} per pick, against ${pctPts(s.priced ? mean(rows.map((t) => t.nifty ?? 0)) : null, 2)} for Nifty 50`, '', 'zap'),
+  ].join('');
+  const months = new Map();
+  for (const t of [...rows].reverse()) {
+    const m = t.date.slice(0, 7);
+    if (!months.has(m)) months.set(m, []);
+    months.get(m).push(t);
+  }
+  const stats = [...months].map(([m, list]) => [m, pickStats(list, amount)]);
+  const top = Math.max(1, ...stats.map(([, x]) => Math.abs(x.pl)), ...stats.map(([, x]) => Math.abs(x.nifty)));
+  const bar = (v) => `<i class="bar ${tone(v)}" style="--w:${((Math.abs(v) / top) * 100).toFixed(1)}"></i>`;
+  $('#r-months tbody').innerHTML = stats.map(([m, x]) => `<tr>
+      <td>${new Date(m + '-01T00:00').toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</td>
+      <td class="n narrow-hide">${x.n}</td><td class="n">${x.win == null ? '–' : pct(x.win)}</td>
+      <td class="n ${tone(x.pl)}"><span class="barcell">${bar(x.pl)}${money(x.pl)}</span></td>
+      <td class="n ${tone(x.nifty)}">${money(x.nifty)}</td></tr>`).join('');
+  const byRet = rows.filter((t) => t.ret != null).sort((a, b) => b.ret - a.ret);
+  const li = (t) => `<li><span><b>${esc(t.sym)}</b> <small>${esc(t.setup)} · ${fmtDay(t.date)}</small></span><span class="n ${tone(t.ret)}">${pctPts(t.ret)} · ${money((amount * t.ret) / 100)}</span></li>`;
+  $('#r-best').innerHTML = byRet.slice(0, 5).map(li).join('');
+  $('#r-worst').innerHTML = byRet.slice(-5).reverse().map(li).join('');
+}
+
+/* ---------- long term: steady compounders, checked against what happened next ---------- */
+async function renderLong() {
+  let L;
+  try { L = await loadExtra('longterm'); } catch (e) { $('#l-kpis').innerHTML = `<p class="empty">The long-term data could not be loaded (${esc(e.message)}).</p>`; return; }
+  if (!L.nifty) { $('#l-kpis').innerHTML = '<p class="empty">Nifty 50 data was missing in this update, so the long-term view is unavailable.</p>'; return; }
+  const n = L.nifty, sip = L.sip;
+  $('#l-kpis').innerHTML = [
+    kpi('Nifty 50, growth a year', `<span class="${tone(n.cagr)}">${pctPts(n.cagr)}</span>`, `over ${n.years} years since ${fmtDay(n.from)} · worst fall on the way ${pctPts(n.dd)}`, '', 'market'),
+    kpi(`₹${inr(sip.monthly, 0)} every month into Nifty 50`, `₹${inr(sip.value, 0)}`, `₹${inr(sip.invested, 0)} put in over ${sip.months} months since ${fmtDay(sip.from)} (${pctPts((sip.value / sip.invested - 1) * 100)})`, '', 'clock'),
+    kpi('Stocks passing the screen', num(L.stocks.length), 'of the Nifty 500 today, listed below', '', 'shield'),
+  ].join('');
+  $('#l-checks').innerHTML = L.checks.map((c) => {
+    const verdict = c.avg > (c.nifty ?? 0) && c.avg > c.all ? 'Its picks beat both Nifty 50 and the average Nifty 500 stock.'
+      : c.avg > (c.nifty ?? 0) ? 'Its picks beat Nifty 50, but not the average Nifty 500 stock.' : 'Its picks did worse than Nifty 50.';
+    const top = Math.max(1, Math.abs(c.avg), Math.abs(c.nifty ?? 0), Math.abs(c.all));
+    const row = (label, v) => `<div class="cmp-row"><span>${label}</span><b class="n ${tone(v)}">${pctPts(v)}</b><i class="bar ${tone(v)}" style="--w:${((Math.abs(v ?? 0) / top) * 100).toFixed(1)}"></i></div>`;
+    const names = (list) => list.map(([sym, r]) => `${esc(sym)} <span class="${tone(r)}">${pctPts(r, 0)}</span>`).join(', ');
+    return `<div class="card check-card">
+      <h3>Screen run on ${fmtDay(c.date)}</h3>
+      <p class="small muted">${plural(c.picks, 'stock')} passed. Their average return from then to ${fmtDay(S.barDate)}:</p>
+      ${row('Its picks', c.avg)}${row('Nifty 50', c.nifty)}${row('Average Nifty 500 stock', c.all)}
+      <p><b>${verdict}</b> ${pct(c.beat)} of its picks beat Nifty 50.</p>
+      <p class="small">Best: ${names(c.list.slice(0, 3))}<br>Worst: ${names(c.list.slice(-3).reverse())}</p>
+    </div>`;
+  }).join('') || '<p class="empty">Not enough history to re-run the screen yet.</p>';
+  $('#l-rules').innerHTML = `The screen, using 5 years of prices: grew faster per year than Nifty 50 (${pctPts(n.cagr)}), ended up in every year but at most one, never fell more than 45% from a high, is above its 200-day average today, and trades over ₹${S.rules.minTurnoverCr} crore a day. Ranked by growth for each unit of swing (steadier first).`;
+  renderLongTable(L);
+}
+
+function renderLongTable(L) {
+  const rows = st.long.all ? L.stocks : L.stocks.slice(0, 25);
+  $('#t-long tbody').innerHTML = rows.map((r, k) => `<tr style="--i:${Math.min(k, 16)}">
+      <td class="n" data-label="Rank">${k + 1}</td>
+      <td class="span2" data-label="Stock"><strong>${esc(r.sym)}</strong><small>${esc(r.name)}</small></td>
+      <td data-label="Sector">${esc(r.industry)}</td>
+      <td class="n ${tone(r.cagr)}" data-label="Yearly growth">${pctPts(r.cagr)}</td>
+      <td class="n" data-label="Years up">${r.up} of ${r.years}</td>
+      <td class="n neg" data-label="Worst fall">${pctPts(r.dd)}</td>
+      <td class="n" data-label="Yearly swings">${r.vol.toFixed(0)}%</td>
+      <td class="n" data-label="₹10,000 became"><b>₹${inr(10000 * r.grew, 0)}</b></td>
+    </tr>`).join('');
+  const more = $('#l-more');
+  more.hidden = L.stocks.length <= 25;
+  more.textContent = st.long.all ? 'Show the top 25' : `Show all ${L.stocks.length}`;
 }
 
 /* ---------- guide ---------- */
@@ -1126,9 +1217,10 @@ function renderGuide() {
     + `<p class="small muted">Total ${tm.total ?? '–'} s ${run.id ? 'on a GitHub-hosted runner' : 'on the machine that ran it'}. Downloading is the slow part; all the maths for ${M.length} stocks takes about ${tm.scan ?? '–'} s.</p>`;
 
   $('#g-faq-list').innerHTML = [
-    ['Is the data always correct and up to date?', `<p>As correct as free data allows, and the site tells you when it is not. Prices come from Yahoo Finance, which is sometimes late or wrong for Indian stocks. So every update also downloads NSE's own end-of-day files for the last 8 trading days: missing bars are filled from NSE, and on the newest day every closing price is checked against NSE and replaced with NSE's. A trading day is used only once NSE has published its official file, so half-finished intraday prices never appear.</p><p>Last update: <b>${nse.matched ?? 0} of ${nse.checked ?? 0}</b> Yahoo closes matched NSE, <b>${nse.filled ?? 0}</b> bars came from NSE and <b>${corrected.length}</b> were corrected. An update is refused if fewer than 80% of stocks download, and a day is only recorded in the track record when NSE verified it.</p><p>It is <b>end-of-day</b> data, not live prices.</p>`],
+    ['Is the data always correct and up to date?', `<p>As correct as free data allows, and the site tells you when it is not. Prices come from Yahoo Finance, which is sometimes late or wrong for Indian stocks. So every update also downloads NSE's own end-of-day files for the last 8 trading days: missing bars are filled from NSE, and on the newest day every closing price is checked against NSE and replaced with NSE's. A trading day is used only once NSE has published its official file, so half-finished intraday prices never appear.</p><p>Last update: <b>${nse.matched ?? 0} of ${nse.checked ?? 0}</b> Yahoo closes matched NSE, <b>${nse.filled ?? 0}</b> bars came from NSE and <b>${corrected.length}</b> were corrected. An update is refused if fewer than 80% of stocks download, and a day is only recorded in Past picks when NSE verified it.</p><p>It is <b>end-of-day</b> data, not live prices.</p>`],
     ['How does the site stay in sync and never show stale data?', `<p>Updates are driven by the data, not by the clock. Every 30 minutes a small check asks NSE for its newest end-of-day file and compares it with the trading day this site shows. If NSE has something newer, or the site's latest day is not verified yet, a full update runs at once. GitHub's free scheduler sometimes starts runs hours late or skips them, so no single run matters: the next check simply catches up.</p><p>Each update has its own version. This page loads every file of one version together, so it never mixes old and new data, and while it is open it looks for a newer version every two minutes and refreshes itself, code included. If NSE's file for the latest day is due but not out yet, a banner at the top says so.</p>`],
-    ['Does it read the news? Do headlines change the picks?', `<p>Yes, it reads them, and no, they never change the picks. Each run searches Google News for every matched company over the last 7 days and drops headlines that do not name the company. Each headline gets a rough tone tag from a word list (rises, rallies, falls, probe…) and event tags such as Results, Dividend, Corporate action or Regulatory. A headline that mentions results or a regulator is a reason to read closely before acting.</p><p>News does not change which stocks match or their order, because word-count tone has no proven edge. The rules and the track record decide; the headlines are context.</p>`],
+    ['Does it read the news? Do headlines change the picks?', `<p>Yes, it reads them, and no, they never change the picks. Each run searches Google News for every matched company over the last 7 days and drops headlines that do not name the company. Each headline gets a rough tone tag from a word list (rises, rallies, falls, probe…) and event tags such as Results, Dividend, Corporate action or Regulatory. A headline that mentions results or a regulator is a reason to read closely before acting.</p><p>News does not change which stocks match or their order, because word-count tone has no proven edge. The rules and Past picks decide; the headlines are context.</p>`],
+    ['Why should I trust the picks?', '<p>You should not trust them blindly, and you do not have to. <b>Past picks</b> shows every stock the site has listed, what it did next and what ₹10,000 (or any amount you choose) would have made or lost, next to the same money in Nifty 50. Because the live record is short, the same fixed rules are also replayed over the year before launch. If the numbers there are not convincing, that is your answer. For long-term investing, the <b>Long term</b> tab shows how its screen did when run 1 and 2 years ago.</p>'],
     ['Is this a buy or sell recommendation?', '<p>No. It is an educational screener that lists stocks matching fixed, published rules. It is not registered with SEBI and gives no advice. The levels are where the rule would enter, be proven wrong, or take profit; they are not instructions.</p>'],
     ['When does it update?', `<p>On every NSE trading day, within about 30 minutes of NSE publishing its official end-of-day files (usually 6–7 PM IST). The page you have open refreshes itself; you can also press <b>Check now</b> in the status panel or the <kbd>U</kbd> key.</p>`],
     ['Why do the backtest and the simulation disagree?', '<p>They answer different questions. The backtest replays the exact rule on that stock\'s past (often only 5–20 trades, so it is noisy). The simulation builds 10,000 futures from the stock\'s last year of daily moves, so it reflects recent volatility but ignores trends and news. When both are positive the evidence is stronger; when they disagree, be careful.</p>'],
@@ -1144,7 +1236,8 @@ function renderGuide() {
     ['Backtest', 'Only past signal bars, non-overlapping trades, one shared exit function for stop, target and time exit', 'O(signals × 20)'],
     ['Monte Carlo', '10,000 × 20 bootstrap in one NumPy array; exits found with vectorised argmax, no Python loops', 'a few ms per setup'],
     ['News', 'Google News searches run 8 at a time; relevance filter, word-list tone and event tags', `${tm.news ?? '–'} s`],
-    ['Track record', 'Each recorded match graded once on the bars after it, rescaled so later splits cannot break it', 'O(matches × 20)'],
+    ['Past picks', 'Each recorded pick graded once on the bars after it, rescaled so later splits cannot break it; the year before launch replayed with the same rules', 'O(picks × 20)'],
+    ['Long term', '5-year growth, years up, worst fall and swings per stock; the screen re-run as of 1 and 2 years ago and graded on what followed', 'O(n) per stock'],
     ['Your browser', 'The same simulation in JavaScript, run in a background worker so the page never freezes, with seeded random numbers so a trade always shows the same odds', `<button class="btn small" type="button" id="bench">Measure on this device</button> <span id="bench-out" class="muted"></span>`],
   ];
   $('#g-algo-table tbody').innerHTML = algo.map(([a, b, c]) => `<tr><td class="span2" data-label="Step"><b>${a}</b></td><td class="span2" data-label="Method">${b}</td><td class="span2" data-label="Cost">${c}</td></tr>`).join('');
@@ -1161,7 +1254,7 @@ function renderHow() {
     <li><b>Results</b> are in R, where 1R is the distance from entry to invalidation. A flat ${(r.cost * 100).toFixed(2)}% round-trip cost is deducted.</li>
     <li><b>Simulation:</b> ${r.paths.toLocaleString('en-IN')} paths of ${r.maxDays} days, each day drawn at random from the stock's last ${r.lookback} daily bars.</li>
     <li><b>Backtest:</b> every past, non-overlapping occurrence of the same setup on the same stock over 5 years.</li>
-    <li><b>Track record:</b> every match is saved on the day it appears and graded on the bars that follow.</li>
+    <li><b>Past picks:</b> every pick is saved on the day it appears and graded on the bars that follow, in rupees and against Nifty 50.</li>
   </ul>`;
 }
 
@@ -1255,6 +1348,7 @@ $('#pal-list').addEventListener('pointermove', (e) => {
 });
 
 RENDER.track = renderTrack;
+RENDER.long = renderLong;
 RENDER.guide = renderGuide;
 
 /* ---------- watchlist ---------- */
@@ -1447,6 +1541,14 @@ $('#m-clear').addEventListener('click', () => { st.market.sector = ''; $$('#m-tr
 $('#m-more').addEventListener('click', () => { st.market.all = !st.market.all; renderMarketTable(); });
 
 $('#f-outcome').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { st.track.outcome = b.dataset.v; renderTrackTable(); } });
+$('#t-amount').addEventListener('change', (e) => {
+  const v = Math.round(+e.target.value);
+  st.track.amount = Number.isFinite(v) && v >= 1000 ? Math.min(v, 1e7) : 10000;
+  localStorage.setItem('pickAmount', String(st.track.amount));
+  renderTrack();
+});
+$('#t-more').addEventListener('click', () => { st.track.all = !st.track.all; renderTrackTable(); });
+$('#l-more').addEventListener('click', () => { st.long.all = !st.long.all; loadExtra('longterm').then(renderLongTable); });
 
 $('#check-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1472,7 +1574,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (drawerOpen && (k === 'j' || k === 'k' || k === 'ArrowDown' || k === 'ArrowUp')) stepDetail(k === 'j' || k === 'ArrowDown' ? 1 : -1);
   else if (drawerOpen && (k === 'w' || k === 'W') && detailSym) toggleWatch(detailSym);
-  else if (k >= '1' && k <= '5') showTab(TABS[+k - 1]);
+  else if (k >= '1' && k <= '6') showTab(TABS[+k - 1]);
   else if (k === '/') { const box = { today: $('#q-today'), market: $('#q-market'), check: field('c-sym') }[currentTab()]; box ? box.focus() : openPalette(); }
   else if (k === 't' || k === 'T') cycle('theme', THEME_ORDER);
   else if (k === 'f' || k === 'F') cycle('font', Object.keys(FONTS));
