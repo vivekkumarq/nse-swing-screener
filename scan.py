@@ -25,9 +25,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import fundamentals as F
+
 ROOT = Path(__file__).parent
 SITE_DATA = ROOT / "site" / "data"
 HISTORY = ROOT / "data" / "history"
+FUNDAMENTALS = ROOT / "data" / "fundamentals.json"
+TOP5_LOG = ROOT / "data" / "top5.json"   # the daily top 5, kept for a rolling 365 days
 UNIVERSE = ROOT / "universe.csv"
 UNIVERSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"
 NSE_BHAV_URL = "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_{:%Y%m%d}_F_0000.csv.zip"
@@ -46,7 +50,10 @@ N_PATHS, MC_LOOKBACK = 10_000, 250
 CHART_BARS = 260
 THIN = 5                         # fewer past trades than this = thin evidence
 REPLAY_DAYS = 365                # the Past picks replay covers the year before the site went live
-LT_CHECKS = (250, 500)           # the long-term screen is also re-run as it stood 1 and 2 years ago
+LT_CHECKS = (250, 500)
+TOP_N = 5                        # picks a day, at most
+ZONE_ATR = 0.5                   # buy zone: from the close down to 0.5 ATR below it, so reward:risk never drops under 1.5
+LOG_DAYS = 365           # the long-term screen is also re-run as it stood 1 and 2 years ago
 
 
 def indicators(df):
@@ -457,27 +464,40 @@ def long_term_report(stocks, nc):
                     "invested": 5000 * len(months), "value": round(float((5000 / months).sum() * nc.iloc[-1]))}}
 
 
+def grade_pick(x, day, m, nc=None):
+    """What happened to one pick after the day it was shown. Prices are rescaled so the signal-day close
+    equals the recorded entry, which keeps grading right after later splits or dividends. Adds the rule's
+    exit (target, stop, 20-day time exit or still open), whether a stop or target was crossed at the close
+    or only intraday, today's price, and Nifty 50's % change over the same days. None if the day is missing."""
+    if x is None or day not in x.index:
+        return None
+    scale = m["entry"] / x.at[day, "Close"]
+    after = x[x.index > day].iloc[:MAX_DAYS][OHLC] * scale
+    now = round(float(x.Close.iloc[-1] * scale), 2)
+    t = {"outcome": "open", "R": None, "exit": None, "px": None, "ret": None, "nifty": None, "how": None,
+         "now": now, "nowRet": round((now / m["entry"] - 1) * 100, 2)}
+    if len(after):
+        r, out, held = exit_outcome(m["entry"], m["stop"], m["target"], *(after[k].to_numpy() for k in OHLC))
+        end, ret, out = after.index[held[0] - 1], pct_return(float(r[0]), m["entry"], m["stop"]), str(out[0])
+        close = float(after.Close.iloc[held[0] - 1])
+        t.update(outcome=out, R=round(float(r[0]), 2), exit=str(end.date()),
+                 px=round(m["entry"] * (1 + ret + COST), 2), ret=round(ret * 100, 2),
+                 nifty=nifty_change(nc, str(day.date()), end),
+                 how=("close" if close <= m["stop"] else "intraday") if out == "stop"
+                 else ("close" if close >= m["target"] else "intraday") if out == "target" else None)
+    return t
+
+
 def grade_history(frames, nc=None):
-    """Grade every recorded match on the bars that followed it. Prices are rescaled so the signal-day
-    close equals the recorded entry, which keeps grading right after later splits or dividends.
-    Each pick also gets its exit (or latest) price, its % return and Nifty 50's % change over the same days."""
+    """Grade every recorded match (see grade_pick) and sum up the closed ones."""
     trades = []
     for f in history_files():
         rec = json.loads(f.read_text())
         day = pd.Timestamp(rec["date"])
         for m in rec["matches"]:
-            x = frames.get(m["sym"] + ".NS")
-            if x is None or day not in x.index:
-                continue
-            after = x[x.index > day].iloc[:MAX_DAYS][OHLC] * (m["entry"] / x.at[day, "Close"])
-            t = {**m, "date": rec["date"], "outcome": "open", "R": None, "exit": None, "px": None, "ret": None, "nifty": None}
-            if len(after):
-                r, out, held = exit_outcome(m["entry"], m["stop"], m["target"], *(after[k].to_numpy() for k in OHLC))
-                end, ret = after.index[held[0] - 1], pct_return(float(r[0]), m["entry"], m["stop"])
-                t.update(outcome=str(out[0]), R=round(float(r[0]), 2), exit=str(end.date()),
-                         px=round(m["entry"] * (1 + ret + COST), 2), ret=round(ret * 100, 2),
-                         nifty=nifty_change(nc, rec["date"], end))
-            trades.append(t)
+            g = grade_pick(frames.get(m["sym"] + ".NS"), day, m, nc)
+            if g is not None:
+                trades.append({**m, "date": rec["date"], **g})
     closed = sorted((t for t in trades if t["outcome"] != "open"), key=lambda t: t["exit"])
     equity, cum = {}, 0.0
     for t in closed:
@@ -492,6 +512,31 @@ def grade_history(frames, nc=None):
     }
     trades.sort(key=lambda t: t["date"], reverse=True)
     return {"summary": summary, "equity": [[d, v] for d, v in equity.items()], "trades": trades}
+
+
+def top_five(matches):
+    """Step 2 of the daily top 5. From matches already ranked by simulated result, keep those that passed
+    every fundamental check, have a positive simulated expectancy and no regulator headline this week.
+    Never padded: a day with 2 valid picks shows 2. Returns the picks and the counts behind them."""
+    regulatory = lambda m: any("Regulatory" in i["events"] for i in m.get("news", {}).get("items", []))
+    fund = [m for m in matches if m["fund"]["ok"]]
+    edge = [m for m in fund if m["mc"]["expR"] > 0]
+    picks = [m for m in edge if not regulatory(m)][:TOP_N]
+    return picks, {"matches": len(matches), "fund": len(fund), "edge": len(edge),
+                   "flagged": [m["sym"] for m in edge if regulatory(m)], "picks": [m["sym"] for m in picks]}
+
+
+def log_entry(m):
+    return {"sym": m["sym"], "name": m["name"], "setup": m["setup"], "entry": m["entry"], "zoneLow": m["zoneLow"],
+            "stop": m["stop"], "target": m["target"], "fund": f'{m["fund"]["passed"]}/{m["fund"]["of"]}'}
+
+
+def update_log(log, day, picks, today):
+    """Add a day's top 5 once (a recorded day never changes) and drop days older than 365 days."""
+    if day not in log:
+        log[day] = [log_entry(m) for m in picks]
+    cutoff = str(today - dt.timedelta(days=LOG_DAYS))
+    return {d: v for d, v in sorted(log.items()) if d >= cutoff}
 
 
 def write_json(path, obj):
@@ -513,6 +558,14 @@ def main():
     frames = download([s + ".NS" for s in symbols] + ["^NSEI"])
     downloaded = len(frames) - ("^NSEI" in frames)
     t = lap("download", t)
+
+    # Step 1 figures: refreshed weekly in slices; the cached copy is used if Yahoo refuses.
+    try:
+        fund, fund_report = F.refresh(list(uni.Symbol), FUNDAMENTALS)
+    except Exception as e:
+        print("fundamentals refresh failed, using the cache:", e)
+        fund, fund_report = (json.loads(FUNDAMENTALS.read_text()) if FUNDAMENTALS.exists() else {}), {"error": str(e)}
+    t = lap("fundamentals", t)
 
     # Last 8 weekdays of NSE's official files: fill what Yahoo lacks and correct the newest day to NSE.
     today = dt.datetime.now(IST).date()
@@ -565,6 +618,8 @@ def main():
                 "why": [[rule, value] for rule, _, value in rules],
                 "spark": x.Close.iloc[-60:].round(2).tolist(),
                 "bt": bt, "mc": monte_carlo(bars, entry, stop, target), "thin": bt["n"] < THIN,
+                "zoneLow": round(float(last.Close - ZONE_ATR * last.atr), 2),
+                "fund": F.assess(fund.get(sym), entry, industry),
             })
     matches.sort(key=lambda m: m["mc"]["expR"], reverse=True)
     t = lap("scan", t)
@@ -589,6 +644,10 @@ def main():
                    "headlines": sum(len(r or []) for r in results)}
     t = lap("news", t)
 
+    picks, top_report = top_five(matches)
+    for k, m in enumerate(picks, 1):
+        m["top"] = k
+
     day = str(bar_date.date())
     hist = HISTORY / f"{day}.json"
     # Record a day once, and only from trustworthy data: verified by NSE, or Yahoo alone covering 95% of
@@ -598,6 +657,9 @@ def main():
     if trusted and not hist.exists():
         write_json(hist, {"date": day, "matches": [{k: m[k] for k in ("sym", "setup", "entry", "stop", "target")} for m in matches]})
     recorded = hist.exists()
+    if trusted:
+        log = json.loads(TOP5_LOG.read_text()) if TOP5_LOG.exists() else {}
+        write_json(TOP5_LOG, update_log(log, day, picks, dt.datetime.now(IST).date()))
 
     regime = None
     if nifty is not None and len(nifty) > WARMUP:
@@ -612,6 +674,12 @@ def main():
     build = (f"{os.environ['GITHUB_RUN_ID']}-{os.environ.get('GITHUB_RUN_ATTEMPT', '1')}" if os.environ.get("GITHUB_RUN_ID")
              else dt.datetime.now(dt.timezone.utc).strftime("local-%Y%m%d%H%M%S"))
     track["build"] = build
+    top5 = []
+    for d, entries in (json.loads(TOP5_LOG.read_text()) if TOP5_LOG.exists() else {}).items():
+        for k, m in enumerate(entries, 1):
+            g = grade_pick(frames.get(m["sym"] + ".NS"), pd.Timestamp(d), m, nc)
+            top5.append({**m, "date": d, "rank": k, **(g or {"outcome": "open", "now": None, "nowRet": None})})
+    top5.sort(key=lambda t: (t["date"], -t["rank"]), reverse=True)
     import yfinance
     meta = {
         "generated": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
@@ -626,13 +694,16 @@ def main():
         "nse": nse,
         "recorded": recorded,
         "news": news_report,
+        "fundamentals": fund_report,
         "run": {k: os.environ.get(v) for k, v in
                 (("id", "GITHUB_RUN_ID"), ("repo", "GITHUB_REPOSITORY"), ("event", "GITHUB_EVENT_NAME"), ("sha", "GITHUB_SHA"))},
     }
     write_json(SITE_DATA / "setups.json", {
         "generated": meta["generated"], "barDate": day, "regime": regime, "matches": matches, "news": market_news, "meta": meta,
         "rules": {"stopATR": STOP_ATR, "targetATR": TARGET_ATR, "maxDays": MAX_DAYS, "cost": COST,
-                  "minTurnoverCr": MIN_TURNOVER / 1e7, "paths": N_PATHS, "lookback": MC_LOOKBACK},
+                  "minTurnoverCr": MIN_TURNOVER / 1e7, "paths": N_PATHS, "lookback": MC_LOOKBACK,
+                  "zoneATR": ZONE_ATR, "topN": TOP_N, "logDays": LOG_DAYS, "fund": F.RULES},
+        "top": top_report,
     })
     write_json(SITE_DATA / "market.json", market)
     write_json(SITE_DATA / "track.json", track)
@@ -640,7 +711,12 @@ def main():
     write_json(SITE_DATA / "replay.json", {"build": build, "from": str(replay_from.date()), "to": str(live_from.date()),
                                            "cols": ["date", "sym", "setup", "entry", "exit", "px", "outcome", "ret", "nifty"],
                                            "trades": replay})
-    write_json(SITE_DATA / "longterm.json", {"build": build, **(long_term_report(long_term, nc) if nc is not None else {})})
+    lt = long_term_report(long_term, nc) if nc is not None else {}
+    for r in lt.get("stocks", []):
+        f = F.assess(fund.get(r["sym"]), float(long_term[r["sym"]][2].Close.iloc[-1]), r["industry"])
+        r["fund"] = [f["passed"], f["of"], f["ok"]]
+    write_json(SITE_DATA / "longterm.json", {"build": build, **lt})
+    write_json(SITE_DATA / "top5.json", {"build": build, "days": LOG_DAYS, "picks": top5})
     # Written last: the page reads this first, then loads every data file of this one build together, so it
     # never mixes files from two runs, and an open page notices new builds and refreshes itself.
     write_json(SITE_DATA / "version.json", {

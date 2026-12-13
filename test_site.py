@@ -22,6 +22,7 @@ T = json.loads((SITE / "data/track.json").read_text(encoding="utf-8"))
 V = json.loads((SITE / "data/version.json").read_text(encoding="utf-8"))
 REPLAY = json.loads((SITE / "data/replay.json").read_text(encoding="utf-8"))
 LONG = json.loads((SITE / "data/longterm.json").read_text(encoding="utf-8"))
+TOP5 = json.loads((SITE / "data/top5.json").read_text(encoding="utf-8"))
 THEMES = ["system", "light", "dark", "midnight", "ocean", "forest", "sunset", "graphite", "paper", "rose", "arctic", "contrast"]
 FONTS = ["system", "inter", "manrope", "grotesk", "plex", "nunito", "serif", "lexend", "atkinson", "mono"]
 TABS = ["today", "market", "long", "check", "track", "guide"]
@@ -68,6 +69,18 @@ def run(page, label, mobile):
     cards = page.locator("#today-cards .scard")
     expect(cards).to_have_count(len(S["matches"]))  # cards arrive in idle-time batches
     check(page.evaluate("typeof LightweightCharts") == "undefined", "chart library not loaded before a chart is needed")
+    # Top 5: only stocks passing every fundamental check, each showing fundamentals before its levels.
+    top = [m for m in S["matches"] if m.get("top")]
+    check(all(m["fund"]["ok"] for m in top) and len(top) <= 5 and [m["sym"] for m in top] == S["top"]["picks"], "top 5 passes step 1")
+    expect(page.locator("#picks .tcard")).to_have_count(len(top))
+    if top:
+        card = page.locator("#picks .tcard").first
+        check(card.locator(".fund li").count() == len(top[0]["fund"]["checks"]), "every fundamental check listed")
+        check(card.locator("h4").first.inner_text().startswith("1"), "fundamentals come first")
+    page.locator("#f-fund").check()
+    expect(cards).to_have_count(sum(m["fund"]["ok"] for m in S["matches"]))
+    page.locator("#f-fund").uncheck()
+    expect(cards).to_have_count(len(S["matches"]))
     no_sideways_scroll(page, f"{label} today")
     if S["matches"]:
         m = S["matches"][0]
@@ -77,6 +90,7 @@ def run(page, label, mobile):
         sym = page.locator("#d-title").inner_text().split()[0]
         match = next(x for x in S["matches"] if x["sym"] == sym)
         check(page.locator("#d-why li").count() == len(match["why"]), "every rule listed under Why it matched")
+        check(page.locator("#d-fund .fund li").count() == len(match["fund"]["checks"]), "fundamentals in the detail panel")
         check(page.locator("#d-news li").count() == len(match["news"]["items"]), "every headline listed")
         check(re.search(r"#today/", page.url) is not None, "detail has its own link")
         page.locator("#d-star").click()
@@ -154,6 +168,19 @@ def run(page, label, mobile):
 
     # Past picks: every live pick in rupees, the amount control, and the replay of the year before launch.
     page.locator("#tab-track").click()
+    # Look up a date: the newest day, then each logged top-5 day lists exactly its picks.
+    dates = sorted({p["date"] for p in TOP5["picks"]} | {t["date"] for t in T["trades"]}, reverse=True)
+    expect(page.locator("#t-date option")).to_have_count(len(dates))
+    for d in sorted({p["date"] for p in TOP5["picks"]})[-2:]:
+        page.select_option("#t-date", d)
+        expect(page.locator("#t-date-table tbody tr")).to_have_count(sum(p["date"] == d for p in TOP5["picks"]))
+    if T["trades"]:
+        d = T["trades"][-1]["date"]
+        page.select_option("#t-date", d)
+        expect(page.locator("#t-date-table tbody tr")).to_have_count(sum(t["date"] == d for t in T["trades"]) if d not in {p["date"] for p in TOP5["picks"]} else sum(p["date"] == d for p in TOP5["picks"]))
+    with page.expect_download() as dl:
+        page.locator("#t-csv").click()
+    check(dl.value.suggested_filename.startswith("nse-top5-log-"), "365-day log downloads as CSV")
     expect(page.locator("#t-track tbody tr")).to_have_count(min(20, len(T["trades"])))
     if len(T["trades"]) > 20:
         page.locator("#t-more").click()
@@ -171,8 +198,8 @@ def run(page, label, mobile):
     page.locator("#tab-guide").click()
     check(page.locator("#g-status .kpi").count() == 7, "data status tiles")
     expect(page.locator("#g-status")).to_contain_text(re.compile(r"Verified|Partly verified|Unavailable"))
-    check(page.locator("#g-faq-list details").count() == 9, "questions")
-    check(page.locator("#g-algo-table tbody tr").count() == 10, "algorithm table")
+    check(page.locator("#g-faq-list details").count() == 10, "questions")
+    check(page.locator("#g-algo-table tbody tr").count() == 11, "algorithm table")
     page.locator("#bench").click()
     expect(page.locator("#bench-out")).to_contain_text("ms")
     no_sideways_scroll(page, f"{label} guide")

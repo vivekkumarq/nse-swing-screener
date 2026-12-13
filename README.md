@@ -25,7 +25,9 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 | **Today's setups** | A summary of the day, KPI tiles with a market-breadth gauge, the three setups with the strongest simulated edge, then every match as a card (odds ring, 60-day sparkline, levels, backtest, headline count) or as a table. Filter by setup, sector, thin evidence or watchlist, sort, export CSV. Opening a match slides in a detail panel: candlestick chart with EMA 20/50/200 and volume, the rules it passed with their values, the odds breakdown, every past trade and the latest headlines, with next/previous navigation. |
 | **Market** | Nifty 50, advancers and decliners, stocks above their 50- and 200-day EMA, 52-week highs and lows, a sector treemap (size = number of stocks, colour = average return) for 1 day, week, month or year, top gainers and losers, market headlines, and a sortable table of all Nifty 750 stocks. |
 | **Check a trade** | Your own entry, invalidation and target on any Nifty 750 stock, run through 10,000 simulated paths in your browser: a price fan chart, the distribution of results in R, and position sizing from your capital and risk per trade. Every check has a shareable link. |
+| **Today's top 5** (on Today's setups) | Two steps, always in this order. **Step 1, fundamentals:** eight fixed checks on yearly figures (sales growth, profit growth, last 12 months' profit, debt to equity under 1, interest cover of 3×, positive operating cash flow, return on equity of 12%+, P/E between 0 and 80; lenders skip the debt, interest and cash-flow checks). **Step 2, technicals:** of the stocks that pass, those with a positive simulated result and no regulator headline this week, best five by simulated result, each with an entry zone, stop loss, target, reward:risk, simulated odds and a position size. Never padded: a day with 3 valid picks shows 3. |
 | **Long term** | Nifty 50 growth per year and a ₹5,000-a-month index SIP as the yardstick; the steady-compounder screen re-run as of 1 and 2 years ago and what its picks did next (including when they did worse); today's list ranked by growth per unit of swing. |
+| **Past picks: look up a date** | Pick any day of the last 365: its top 5 (or, before the top 5 started, every setup shown) with entry zone, stop, target, today's price, return now in % and ₹, and status: target hit or stop loss hit (at the close or only intraday, with the date) or active (distance to target, buffer above the stop). Download the rolling 365-day log as a CSV. |
 | **Past picks** | Every live pick with the price it was shown at, where it was sold (or today's price), the outcome, return and profit or loss for an amount you choose, next to Nifty 50 over the same days. Below it, the same rules replayed over the year before launch: totals, month by month, best and worst picks, and the caveats. |
 | **Guide** | How to start, how it works, **live data status** (when the data was fetched, NSE verification, coverage, news, run time, auto-update status and a link to the run log), questions and answers, the algorithms, the rules, a glossary and the disclaimer. |
 
@@ -49,6 +51,10 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 | Text | Size 80–140%, line spacing (tight, normal, relaxed), letter spacing (normal, wide), weight (regular, bolder) |
 | Layout | Density (comfortable, compact), page width (standard, wide, full screen) |
 | Colours and motion | Green/red or colour-blind friendly blue/orange for up and down; motion follows your device, always smooth, or reduced |
+
+## Fundamentals
+
+`fundamentals.py` fetches each stock's yearly and last-12-month figures from Yahoo Finance's free fundamentals feed (one request per stock), caches them in `data/fundamentals.json` and refreshes stocks older than a week, up to 300 per run, so a run never depends on 750 requests succeeding. Not checked, because no free feed provides them reliably: promoter pledging, governance and business quality. Yahoo's figures can differ from a company's own reports.
 
 ## How it works
 

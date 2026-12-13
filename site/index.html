@@ -162,8 +162,10 @@
           </div>
         </div>
         <div class="kpis" id="today-kpis"></div>
-        <div class="picks-head" id="picks-head" hidden><h2>Strongest simulated edge</h2><span class="muted small">Top three by average simulated result</span></div>
-        <div class="picks" id="picks"></div>
+        <div class="picks-head" id="picks-head"><h2 id="top-title">Today's top 5</h2><span class="muted small">Fundamentals first, then the chart. Never padded to five.</span></div>
+        <p class="top-how muted small" id="top-how"></p>
+        <div class="tpicks" id="picks"></div>
+        <div class="section-head"><h2>Every setup that matched</h2></div>
         <div class="toolbar">
           <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="q-today" type="search" placeholder="Filter setups  ( / )" aria-label="Filter setups" autocomplete="off"></label>
           <div class="seg" role="group" aria-label="Setup type" id="f-setup">
@@ -179,6 +181,7 @@
             <option value="news">Sort: most headlines</option>
             <option value="sym">Sort: name A–Z</option>
           </select>
+          <label class="check"><input type="checkbox" id="f-fund"> Passes fundamentals</label>
           <label class="check"><input type="checkbox" id="f-thin"> Hide thin evidence</label>
           <label class="check"><input type="checkbox" id="f-watch-today"> Watchlist only</label>
           <div class="seg" role="group" aria-label="View" id="f-view">
@@ -319,6 +322,19 @@
       <label>Money in each pick <span class="rupee-in">₹<input type="number" id="t-amount" min="1000" max="10000000" step="1000" inputmode="numeric"></span></label>
     </div>
 
+    <div class="section-head"><h2>Look up a date</h2><button class="btn" type="button" id="t-csv"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> 365-day log (CSV)</button></div>
+    <div class="card lookup">
+      <label class="lookup-pick">Picks shown on <select id="t-date" aria-label="Date"></select></label>
+      <p class="small muted" id="t-date-note"></p>
+      <div class="kpis" id="t-date-kpis"></div>
+      <div class="tbl"><div class="tbl-in">
+        <table class="data cards" id="t-date-table">
+          <thead><tr><th>Stock</th><th class="n">Entry zone</th><th class="n">Stop loss</th><th class="n">Target</th><th class="n">Price now</th><th class="n">Return now</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div></div>
+    </div>
+
     <div class="section-head"><h2>Live picks <small id="t-since"></small></h2></div>
     <div class="kpis" id="t-kpis"></div>
     <div class="card" id="t-setups-card" hidden>
@@ -381,13 +397,13 @@
     <div class="tbl">
       <div class="tbl-in">
       <table class="data cards" id="t-long">
-        <thead><tr><th class="n">#</th><th>Stock</th><th>Sector</th><th class="n">Yearly growth</th><th class="n">Years up</th><th class="n">Worst fall</th><th class="n">Yearly swings</th><th class="n">₹10,000 became</th></tr></thead>
+        <thead><tr><th class="n">#</th><th>Stock</th><th>Sector</th><th class="n">Yearly growth</th><th class="n">Years up</th><th class="n">Worst fall</th><th class="n">Yearly swings</th><th class="n">₹10,000 became</th><th class="n">Fundamentals</th></tr></thead>
         <tbody></tbody>
       </table>
       </div>
     </div>
     <p class="more"><button class="btn" type="button" id="l-more" hidden></button></p>
-    <p class="small muted">Prices of stocks include dividends; the Nifty 50 figures do not (about 1–1.5% a year more), so the comparison slightly favours the stocks. Past growth does not continue by itself: a company's business, debt and valuation matter, and this page looks only at prices.</p>
+    <p class="small muted">Fundamentals: how many of the fixed checks (sales and profit growth, debt, interest cover, cash flow, return on equity, price-to-earnings) the company passes, from Yahoo Finance's yearly figures. ✓ means all of them. Prices of stocks include dividends; the Nifty 50 figures do not (about 1–1.5% a year more), so the comparison slightly favours the stocks. Past growth does not continue by itself: a company's business, debt and valuation matter, and this page looks only at prices.</p>
   </section>
 
   <section id="guide" role="tabpanel" aria-labelledby="tab-guide" class="guide" hidden>
@@ -501,6 +517,8 @@
         <button class="btn" id="d-link" type="button"><svg class="ic" aria-hidden="true"><use href="#i-link"/></svg> Copy link</button>
       </div>
     </header>
+    <section class="d-fund"><h3 class="side-h">Step 1 · Fundamentals</h3><div id="d-fund"></div></section>
+    <h3 class="side-h">Step 2 · Technicals and levels</h3>
     <div class="levels" id="d-levels"></div>
     <div class="overlays" id="d-overlays" role="group" aria-label="Chart overlays"></div>
     <div class="chart" id="d-chart"></div>
