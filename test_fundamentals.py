@@ -51,4 +51,19 @@ pick = {"sym": "A", "name": "A Ltd", "setup": "Breakout", "entry": 100, "zoneLow
 log = scan.update_log({"2025-12-01": [], "2026-01-05": []}, "2026-12-11", [pick], dt.date(2026, 12, 13))
 assert list(log) == ["2026-01-05", "2026-12-11"] and log["2026-12-11"][0]["fund"] == "8/8"
 assert scan.update_log(log, "2026-12-11", [], dt.date(2026, 12, 13))["2026-12-11"] == log["2026-12-11"]
+# Grading one pick: a stop crossed only intraday vs at the close, a target, and today's price.
+import pandas as pd
+def frame(rows):
+    idx = pd.bdate_range("2026-12-01", periods=len(rows))
+    return pd.DataFrame(rows, index=idx, columns=["Open", "High", "Low", "Close"])
+pk = {"entry": 100.0, "stop": 90.0, "target": 115.0}
+g = scan.grade_pick(frame([[100, 100, 100, 100], [99, 101, 89, 95], [95, 96, 94, 94]]), pd.Timestamp("2026-12-01"), pk)
+assert g["outcome"] == "stop" and g["how"] == "intraday" and g["now"] == 94 and g["nowRet"] == -6.0, g
+g = scan.grade_pick(frame([[100, 100, 100, 100], [99, 101, 88, 89]]), pd.Timestamp("2026-12-01"), pk)
+assert g["outcome"] == "stop" and g["how"] == "close", g
+g = scan.grade_pick(frame([[100, 100, 100, 100], [101, 116, 100, 112]]), pd.Timestamp("2026-12-01"), pk)
+assert g["outcome"] == "target" and g["how"] == "intraday", g
+g = scan.grade_pick(frame([[100, 100, 100, 100], [101, 105, 99, 104]]), pd.Timestamp("2026-12-01"), pk)
+assert g["outcome"] == "open" and g["how"] is None and g["nowRet"] == 4.0, g
+assert scan.grade_pick(frame([[100, 100, 100, 100]]), pd.Timestamp("2026-11-01"), pk) is None
 print("all checks passed")

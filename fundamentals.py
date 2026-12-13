@@ -19,6 +19,7 @@ ANNUAL = {"rev": "OperatingRevenue", "ni": "NetIncome", "debt": "TotalDebt", "eq
 TRAILING = {"rev": "OperatingRevenue", "ni": "NetIncome"}
 MAX_AGE = 7          # days before a stock's figures are fetched again
 BUDGET = 300         # most stocks fetched in one run
+ALWAYS = 20          # the oldest few are fetched every run anyway: spreads the weekly refresh and proves the feed still answers
 FINANCIAL = "Financial Services"   # lenders carry debt by design, so debt, interest and cash-flow checks skip them
 
 # The rules, shown on the page exactly as applied.
@@ -51,7 +52,8 @@ def refresh(symbols, path, today=None, budget=BUDGET, workers=8):
     today = today or dt.date.today()
     cache = json.loads(path.read_text()) if path.exists() else {}
     age = lambda s: (today - dt.date.fromisoformat(cache[s]["at"])).days if s in cache else 10**6
-    due = sorted((s for s in symbols if age(s) >= MAX_AGE), key=age, reverse=True)[:budget]
+    by_age = sorted(symbols, key=age, reverse=True)
+    due = [s for k, s in enumerate(by_age) if k < ALWAYS or age(s) >= MAX_AGE][:budget]
 
     def one(s):
         for attempt in range(2):
