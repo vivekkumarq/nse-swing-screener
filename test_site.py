@@ -244,6 +244,7 @@ def run(page, label, mobile):
     early = next(d for d in reversed(shown) if d >= "1997-07-01" and d < CMP["niftyFrom"])
     for d in [shown[1], shown[-1], early]:
         pick_day(page, "#v-date", d)
+        expect(page.locator("#v-note")).to_contain_text(page.evaluate("d => new Date(d + 'T00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'})", d))
         expect(page.locator("#v-kpis .kpi")).to_have_count(4)
         got = float(page.locator("#v-kpis .kpi").first.locator(".kpi-value").inner_text().replace("%", "").replace("−", "-").replace("+", "").replace(",", ""))
         check(abs(got - combined(d)) < 0.02, f"combined return for {d}: page {got}, files {combined(d):.2f}")
