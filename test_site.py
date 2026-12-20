@@ -24,6 +24,9 @@ REPLAY = json.loads((SITE / "data/replay.json").read_text(encoding="utf-8"))
 LONG = json.loads((SITE / "data/longterm.json").read_text(encoding="utf-8"))
 TOP5 = json.loads((SITE / "data/top5.json").read_text(encoding="utf-8"))
 CMP = json.loads((SITE / "data/compare.json").read_text(encoding="utf-8"))
+PER_DAY = {}
+for r in REPLAY["trades"]:
+    PER_DAY[r[0]] = PER_DAY.get(r[0], 0) + 1
 THEMES = ["system", "light", "dark", "midnight", "ocean", "forest", "sunset", "graphite", "paper", "rose", "arctic", "contrast"]
 FONTS = ["system", "inter", "manrope", "grotesk", "plex", "nunito", "serif", "lexend", "atkinson", "mono"]
 TABS = ["today", "market", "long", "check", "track", "compare", "guide"]
@@ -41,17 +44,24 @@ passed = 0
 
 
 def pick_day(page, root, d):
-    """Choose a day in a calendar picker: open it, page through months to the day's month, click the day."""
-    if page.locator(f"{root} .cal").is_hidden():
-        page.locator(f"{root} .cal-toggle").click()
-    for _ in range(30):
-        ym = page.locator(f"{root} .cal").get_attribute("data-ym")
-        if ym == d[:7]:
-            break
-        page.locator(f"{root} [data-month='{-1 if d[:7] < ym else 1}']").click()
-    page.locator(f"{root} [data-day='{d}']").click()
-    expect(page.locator(f"{root} .cal")).to_be_hidden()
-    expect(page.locator(f"{root} [aria-expanded=false]")).to_have_count(1)
+    """Choose a day in a date picker: year, month and day dropdowns, then OK."""
+    page.select_option(f"{root} [data-part=y]", d[:4])
+    page.select_option(f"{root} [data-part=m]", d[5:7])
+    page.select_option(f"{root} [data-part=d]", d)
+    page.locator(f"{root} .dsel-ok").click()
+    expect(page.locator(f"{root} .dsel-msg")).to_contain_text(page.evaluate(
+        "d => new Date(d + 'T00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'})", d))
+
+
+def combined(d):
+    """The picks' combined return from day d's close to the latest close, from the per-stock close files."""
+    rows = [p["sym"] for p in TOP5["picks"] if p["date"] == d] or [r[1] for r in REPLAY["trades"] if r[0] == d]
+    i0, vals = CMP["days"].index(d), []
+    for sym in dict.fromkeys(rows):
+        f = json.loads((SITE / f"data/c/{sym}.json").read_text(encoding="utf-8"))
+        if i0 - f["i"] >= 0 and f["c"][i0 - f["i"]]:
+            vals.append(f["c"][-1] / f["c"][i0 - f["i"]])
+    return (sum(vals) / len(vals) - 1) * 100
 
 
 def check(cond, what):
@@ -183,23 +193,36 @@ def run(page, label, mobile):
 
     # Past picks: every live pick in rupees, the amount control, and the replay of the year before launch.
     page.locator("#tab-track").click()
-    # Look up a date: the newest day, then each logged top-5 day lists exactly its picks.
-    dates = sorted({p["date"] for p in TOP5["picks"]} | {t["date"] for t in T["trades"]}, reverse=True)
-    page.locator("#t-date .cal-toggle").click()
-    expect(page.locator("#t-date .cal-day")).to_have_count(sum(d[:7] == dates[0][:7] for d in dates))
-    expect(page.locator("#t-date .cal-day[aria-pressed=true]")).to_have_attribute("data-day", dates[0])
-    page.keyboard.press("Escape")
-    expect(page.locator("#t-date .cal")).to_be_hidden()
+    # Look up a date: every day since the first replayed pick (replayed, then live), never more than 5, zero allowed.
+    check(REPLAY["from"] == "1990-01-01" and max(PER_DAY.values()) <= 5, "replay from 1 Jan 1990, at most 5 a day")
+    years = page.locator("#t-date [data-part=y] option")
+    expect(years).to_have_count(int(V["barDate"][:4]) - 1990 + 1)
+    expect(years.last).to_have_text("1990 (no data)")
+    page.select_option("#t-date [data-part=y]", "1990")
+    expect(page.locator("#t-date .dsel-msg")).to_contain_text("No data for")
+    expect(page.locator("#t-date .dsel-ok")).to_be_disabled()
     for d in sorted({p["date"] for p in TOP5["picks"]})[-2:]:
         pick_day(page, "#t-date", d)
-        expect(page.locator("#t-date-table tbody tr")).to_have_count(sum(p["date"] == d for p in TOP5["picks"]))
-    if T["trades"]:
-        d = T["trades"][-1]["date"]
-        pick_day(page, "#t-date", d)
-        expect(page.locator("#t-date-table tbody tr")).to_have_count(sum(t["date"] == d for t in T["trades"]) if d not in {p["date"] for p in TOP5["picks"]} else sum(p["date"] == d for p in TOP5["picks"]))
+        expect(page.locator("#t-date-table tbody tr:not(.why-row)")).to_have_count(sum(p["date"] == d for p in TOP5["picks"]))
+    page.locator("#t-date-table [data-why='0']").click()
+    expect(page.locator("#t-date-table tr.why-row").first).to_be_visible()
+    expect(page.locator("#t-date-table tr.why-row").first).to_contain_text("Chart rules it met")
+    full = next(d for d in REPLAY["days"] if PER_DAY.get(d) == 5)
+    pick_day(page, "#t-date", full)
+    expect(page.locator("#t-date-table tbody tr:not(.why-row)")).to_have_count(5)
+    expect(page.locator("#t-date-table tbody tr").first).to_contain_text("#1")
+    page.locator("#t-date-table [data-why='0']").click()
+    expect(page.locator("#t-date-table tr.why-row").first).to_contain_text("Ranked #1 of")
+    zero = next((d for d in REPLAY["days"] if d not in PER_DAY), None)
+    if zero:
+        pick_day(page, "#t-date", zero)
+        expect(page.locator("#t-date-note")).to_contain_text("no picks that day")
+        expect(page.locator("#t-date-table")).to_be_hidden()
     with page.expect_download() as dl:
         page.locator("#t-csv").click()
-    check(dl.value.suggested_filename.startswith("nse-top5-log-"), "365-day log downloads as CSV")
+    check(dl.value.suggested_filename.startswith("nse-top5-log-"), "full log downloads as CSV")
+    lines = open(dl.value.path(), encoding="utf-8-sig").read().strip().splitlines()
+    check(len(lines) == 1 + len(REPLAY["trades"]) + len(TOP5["picks"]) + sum(d not in PER_DAY for d in REPLAY["days"]), "CSV has every pick and every empty day")
     expect(page.locator("#t-track tbody tr")).to_have_count(min(20, len(T["trades"])))
     if len(T["trades"]) > 20:
         page.locator("#t-more").click()
@@ -214,26 +237,27 @@ def run(page, label, mobile):
     page.wait_for_function("JSON.parse(localStorage.getItem('pickAmount')) === 20000")
     expect(page.locator("#r-kpis .kpi").nth(2).locator(".kpi-value")).not_to_have_text(before)
     no_sideways_scroll(page, f"{label} past picks")
-    # Returns vs Nifty: one option per pick day, the chart, and the combined return of the chosen day.
+    # Returns vs Nifty: the picker, the combined return worked out in the browser, the index, and "Why?".
     page.locator("#tab-compare").click()
-    cdays = sorted(CMP["picks"], reverse=True)
-    page.locator("#v-date .cal-toggle").click()
-    expect(page.locator("#v-date .cal-day")).to_have_count(sum(d[:7] == cdays[0][:7] for d in cdays))
-    page.mouse.click(5, 5)                                              # a click outside closes it
-    expect(page.locator("#v-date .cal")).to_be_hidden()
-    page.locator("#v-date [data-step='1']").click()                     # one pick day earlier
-    expect(page.locator("#v-date .cal-toggle")).to_contain_text(page.evaluate("d => new Date(d + 'T00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'})", cdays[1]))
-    for d in [cdays[0], cdays[-1]]:
+    shown = sorted({r[0] for r in REPLAY["trades"]} | {p["date"] for p in TOP5["picks"]}, reverse=True)
+    expect(page.locator("#v-date .dsel-ok")).to_be_visible()
+    early = next(d for d in reversed(shown) if d >= "1997-07-01" and d < CMP["niftyFrom"])
+    for d in [shown[1], shown[-1], early]:
         pick_day(page, "#v-date", d)
-        if page.viewport_size["width"] < 700:
-            page.locator("#v-date .cal-toggle").click()
-            no_sideways_scroll(page, f"{label} open calendar")
-            page.keyboard.press("Escape")
-        P = CMP["picks"][d]
         expect(page.locator("#v-kpis .kpi")).to_have_count(4)
-        expect(page.locator("#v-kpis .kpi").first.locator(".kpi-value")).to_contain_text(f"{abs(P['p'][-1]):.2f}")
-        expect(page.locator("#v-note")).to_contain_text(P["syms"][0])
+        got = float(page.locator("#v-kpis .kpi").first.locator(".kpi-value").inner_text().replace("%", "").replace("−", "-").replace("+", "").replace(",", ""))
+        check(abs(got - combined(d)) < 0.02, f"combined return for {d}: page {got}, files {combined(d):.2f}")
         expect(page.locator("#v-chart canvas").first).to_be_visible()
+    expect(page.locator("#v-kpis .kpi").nth(1)).to_contain_text("Sensex before 17 Sep 2007")
+    page.locator("#v-picks [data-why='0']").click()
+    expect(page.locator("#v-picks tr.why-row").first).to_contain_text("Not applied")
+    page.locator("#v-date [data-step='1']").click()                     # one pick day earlier
+    expect(page.locator("#v-date .dsel-msg")).not_to_contain_text("No data")
+    zero = next((d for d in REPLAY["days"] if d not in PER_DAY), None)
+    if zero:
+        pick_day(page, "#v-date", zero)
+        expect(page.locator("#v-note")).to_contain_text("no picks")
+        expect(page.locator("#v-chart")).to_be_hidden()
     no_sideways_scroll(page, f"{label} returns vs Nifty")
     page.locator("#tab-guide").click()
     check(page.locator("#g-status .kpi").count() == 7, "data status tiles")

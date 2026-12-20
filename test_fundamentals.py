@@ -49,7 +49,7 @@ assert [p["sym"] for p in scan.top_five(ms[:4])[0]] == ["A"]
 pick = {"sym": "A", "name": "A Ltd", "setup": "Breakout", "entry": 100, "zoneLow": 98, "stop": 90, "target": 115,
         "fund": {"passed": 8, "of": 8}}
 log = scan.update_log({"2025-12-01": [], "2026-01-05": []}, "2026-12-11", [pick], dt.date(2026, 12, 13))
-assert list(log) == ["2026-01-05", "2026-12-11"] and log["2026-12-11"][0]["fund"] == "8/8"
+assert list(log) == ["2025-12-01", "2026-01-05", "2026-12-11"] and log["2026-12-11"][0]["fund"] == "8/8"
 assert scan.update_log(log, "2026-12-11", [], dt.date(2026, 12, 13))["2026-12-11"] == log["2026-12-11"]
 # Grading one pick: a stop crossed only intraday vs at the close, a target, and today's price.
 import pandas as pd

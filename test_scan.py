@@ -96,7 +96,7 @@ assert company_query("Multi Commodity Exchange of India Ltd.") == '"Multi Commod
 assert company_query("Bajaj Holdings & Investment Limited") == '"Bajaj Holdings & Investment"'
 
 # Past picks and long-term maths.
-from scan import compounder, nifty_change, pct_return, replay_trades, steady
+from scan import compounder, nifty_change, pct_return, replay_candidates, replay_top, steady
 
 days = pd.bdate_range("2020-01-01", periods=1300)
 rising = pd.Series(np.linspace(100, 300, 1300), index=days)
@@ -108,24 +108,27 @@ assert compounder(fell)["dd"] < -0.45 and not steady(compounder(fell), 0.0)  # a
 assert abs(pct_return(1.5, 100, 90) - 0.15) < 1e-12
 assert nifty_change(rising, days[0], days[-1]) == 200.0
 
+# Replayed top 5: candidates from prices up to each day; at most 5 a day, best simulated result first,
+# none with a non-positive result, and empty days allowed.
 C = 100.0 + np.arange(30)
 bars = pd.DataFrame({"Open": C, "High": C * 1.01, "Low": C * 0.99, "Close": C, "atr": 1.0}, index=days[:30])
 sig = np.zeros(30, bool); sig[[5, 6, 20]] = True
-picks = replay_trades(bars, sig, days[0], days[15])
-assert len(picks) == 1, picks                                        # day 6 overlaps day 5; day 20 is after the window
-date, entry, exit_day, px, outcome, ret, nifty = picks[0]
-assert (date, entry, exit_day, outcome, nifty) == (str(days[5].date()), 105.0, str(days[7].date()), "target", None), picks
-assert px == 108.0 and ret == round(pct_return(1.5 - COST * 105 / 2, 105, 103) * 100, 2), picks
+c = replay_candidates(bars, sig, days[0], days[15], n=500)
+assert [x[0] for x in c] == [days[5], days[6]] and c[0][1:4] == (105.0, 103.0, 108.0) and c[0][4] > 0, c  # day 20 is outside
+cands = [(f"S{k}", "Breakout", days[5], 105.0, 103.0, 108.0, r) for k, r in enumerate([0.1, 0.5, 0.3, 0.2, 0.4, 0.6, -0.2, 0.0])]
+rows = replay_top(cands, {"S5.NS": bars}, days[4:7])
+assert [r[1] for r in rows] == ["S5", "S1", "S4", "S2", "S3"] and [r[12] for r in rows] == [1, 2, 3, 4, 5], rows
+assert rows[0][6] == "target" and rows[0][4] == str(days[7].date()) and rows[1][6] == "open"   # S1 has no prices
+assert {r[16] for r in rows} == {6}                                                        # 6 of 8 qualified
+assert {r[0] for r in rows} == {str(days[5].date())}                                           # days 4 and 6: no picks
 
-# Return comparison: equal money in each pick from the pick day's close, Nifty 50 alongside.
-from scan import compare_returns
-up = pd.DataFrame({"Close": [100.0, 110, 121, 121]}, index=days[:4])
-down = pd.DataFrame({"Close": [50.0, 45, 40, 40]}, index=days[:4])
-cmp = compare_returns({str(days[0].date()): ("top5", ["UP", "DOWN", "GONE"]), str(days[1].date()): ("replay", ["UP", "UP"])},
-                      {"UP.NS": up, "DOWN.NS": down}, pd.Series([1000.0, 1010, 1020, 1030], index=days[:4]), days[0])
-a, b = cmp["picks"][str(days[0].date())], cmp["picks"][str(days[1].date())]
-assert a["syms"] == ["UP", "DOWN"] and a["p"] == [0.0, 0.0, 0.5, 0.5], a     # (+21% and -20%) / 2 on day 2
-assert b["syms"] == ["UP"] and b["p"] == [0.0, 10.0, 10.0], b                # starts on its own day, no double count
-assert len(cmp["days"]) == 4 and cmp["nifty"][-1] == 1030.0
+# Benchmark: Nifty 50 where Yahoo has it, the Sensex before that, rescaled to meet Nifty on its first day.
+from scan import benchmark, sig4
+nifty = pd.Series([1000.0, 1010, 1020], index=days[2:5])
+sensex = pd.Series([3000.0, 3300, 6000, 6060, 6120], index=days[:5])
+b = benchmark(nifty, sensex)
+assert list(b.index) == list(days[:5]) and b.tolist() == [500.0, 550.0, 1000.0, 1010, 1020], b   # Sensex +10% kept
+assert benchmark(nifty, None) is nifty and benchmark(None, sensex) is sensex
+assert sig4([1234.567, 0.0123456, float("nan")]) == [1235.0, 0.01235, None]
 
 print("all checks passed")

@@ -7,7 +7,7 @@ An educational screener for the 750 stocks of NSE's **Nifty Total Market** index
 - a **5-year backtest** of the same setup on the same stock, trade by trade,
 - **10,000 simulated futures** (Monte Carlo) showing how often the target came before the invalidation level,
 - the **latest headlines** about the company, tagged for tone and events,
-- a public **Past picks** report that grades every match the site has ever shown, in rupees and against Nifty 50 over the same days, plus the same rules replayed over the year before launch. Nothing is removed,
+- a public **Past picks** report that grades every match the site has ever shown, in rupees and against Nifty 50 over the same days, plus the same rules replayed on every trading day since 1 Jan 1990 (at most 5 picks a day, some days none). Nothing is removed,
 - a **Long term** screen of steady compounders, checked against what the same screen's picks did when run 1 and 2 years ago.
 
 Prices come from Yahoo Finance and are **checked against NSE's official end-of-day files** on every run.
@@ -27,9 +27,9 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 | **Check a trade** | Your own entry, invalidation and target on any Nifty 750 stock, run through 10,000 simulated paths in your browser: a price fan chart, the distribution of results in R, and position sizing from your capital and risk per trade. Every check has a shareable link. |
 | **Today's top 5** (on Today's setups) | Two steps, always in this order. **Step 1, fundamentals:** eight fixed checks on yearly figures (sales growth, profit growth, last 12 months' profit, debt to equity under 1, interest cover of 3×, positive operating cash flow, return on equity of 12%+, P/E between 0 and 80; lenders skip the debt, interest and cash-flow checks). **Step 2, technicals:** of the stocks that pass, those with a positive simulated result and no regulator headline this week, best five by simulated result, each with an entry zone, stop loss, target, reward:risk, simulated odds and a position size. Never padded: a day with 3 valid picks shows 3. |
 | **Long term** | Nifty 50 growth per year and a ₹5,000-a-month index SIP as the yardstick; the steady-compounder screen re-run as of 1 and 2 years ago and what its picks did next (including when they did worse); today's list ranked by growth per unit of swing. |
-| **Past picks: look up a date** | Pick any day of the last 365: its top 5 (or, before the top 5 started, every setup shown) with entry zone, stop, target, today's price, return now in % and ₹, and status: target hit or stop loss hit (at the close or only intraday, with the date) or active (distance to target, buffer above the stop). Download the rolling 365-day log as a CSV. |
-| **Returns vs Nifty** | Choose a pick day from the last 365 and see a chart of that day's picks combined (equal money in each, bought at that day's close and held to today) against the same money in Nifty 50, for every trading day since, with both returns in % and ₹. |
-| **Past picks** | Every live pick with the price it was shown at, where it was sold (or today's price), the outcome, return and profit or loss for an amount you choose, next to Nifty 50 over the same days. Below it, the same rules replayed over the year before launch: totals, month by month, best and worst picks, and the caveats. |
+| **Past picks: look up a date** | Pick any day since 1 Jan 1990 on a calendar (year buttons, month arrows, only trading days clickable): its top 5 (live, or replayed before the live log began; never more than 5, sometimes none) with entry zone, stop, target, today's price, return now in % and ₹, and status: target hit or stop loss hit (at the close or only intraday, with the date) or active (distance to target, buffer above the stop). Download the full log as a CSV. Nothing is ever dropped. |
+| **Returns vs Nifty** | Choose any pick day since 1 Jan 1990 on the calendar and see a chart of that day's picks combined (equal money in each, bought at that day's close and held to today) against the same money in Nifty 50, for every trading day since, with both returns in % and ₹. |
+| **Past picks** | Every live pick with the price it was shown at, where it was sold (or today's price), the outcome, return and profit or loss for an amount you choose, next to Nifty 50 over the same days. Below it, the same rules replayed since 1 Jan 1990, top 5 a day: totals, month by month, best and worst picks, and the caveats. |
 | **Guide** | How to start, how it works, **live data status** (when the data was fetched, NSE verification, coverage, news, run time, auto-update status and a link to the run log), questions and answers, the algorithms, the rules, a glossary and the disclaimer. |
 
 **Also:**
@@ -53,6 +53,12 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 | Layout | Density (comfortable, compact), page width (standard, wide, full screen) |
 | Colours and motion | Green/red or colour-blind friendly blue/orange for up and down; motion follows your device, always smooth, or reduced |
 
+## Replayed days
+
+Days before the live top 5 began (11 Dec 2026) are replayed from 1 Jan 1990 (free NSE price data starts in 1996, so the first picks are from October 1996) with the same fixed rules on prices up to each day. Fundamentals and headlines are not applied there, because no free source records them as they stood each day. The universe is today's Nifty 750, so companies that left the index are missing (survivorship bias), which flatters the replay.
+
+Returns vs Nifty compares against Nifty 50 from 17 Sep 2007 (where Yahoo's Nifty history starts) and the Sensex before that, from 1 Jul 1997, rescaled to meet Nifty. Each pick in Past picks and Returns vs Nifty has a **Why?** button: the chart rules it met, its simulated odds and rank that day, its levels, and for live picks its fundamentals checks and headlines.
+
 ## Fundamentals
 
 `fundamentals.py` fetches each stock's yearly and last-12-month figures from Yahoo Finance's free fundamentals feed (one request per stock), caches them in `data/fundamentals.json` and refreshes stocks older than a week, up to 300 per run, so a run never depends on 750 requests succeeding. Not checked, because no free feed provides them reliably: promoter pledging, governance and business quality. Yahoo's figures can differ from a company's own reports.
@@ -61,7 +67,7 @@ Prices come from Yahoo Finance and are **checked against NSE's official end-of-d
 
 ```mermaid
 flowchart LR
-    Y[Yahoo Finance<br>5 years of daily prices] --> S
+    Y[Yahoo Finance<br>daily prices since 1996] --> S
     N[NSE official files<br>bhavcopy + index closes] -->|verify and fill<br>the latest days| S
     F[clock: freshness.py every 30 min<br>is the site behind NSE?] -->|yes| S
     S[scan.py on GitHub Actions] --> G[Google News<br>headlines for each match]
@@ -71,7 +77,7 @@ flowchart LR
     P --> B[Your browser<br>checks for new builds every 2 min]
 ```
 
-1. **Download.** `scan.py` downloads 5 years of daily bars for the Nifty 750 (plus the Nifty 50 index) from Yahoo Finance in one threaded batch. Prices are adjusted for splits and dividends. The Nifty 750 list itself comes from NSE.
+1. **Download.** `scan.py` downloads every daily bar since 1990 (Yahoo's NSE data starts in 1996) for the Nifty 750 (plus the Nifty 50 index) from Yahoo Finance in one threaded batch. Prices are adjusted for splits and dividends. The Nifty 750 list itself comes from NSE.
 2. **Verify against NSE.** It downloads NSE's official end-of-day files (bhavcopy and index closes) for the last 8 trading days:
    - any bar Yahoo is missing is filled from NSE;
    - on the newest day, every Yahoo close is compared with NSE's (0.5% tolerance), and NSE's bar replaces it.
@@ -133,7 +139,7 @@ Results are in **R**, where 1R is the distance from entry to invalidation. A day
 | Monte Carlo | 10,000 × 20 bootstrap in one NumPy array, exits found with vectorised `argmax` | a few ms per setup |
 | News | 8 Google News searches at a time | ~1 s |
 | Freshness check | A few HEAD requests to NSE and one read of the live site | ~5 s, every 30 min |
-| Past picks | Each match graded once, rescaled so later splits can't break it; the year before launch replayed with the same exit rule, one position per stock and setup | O(matches × 20) |
+| Past picks | Each match graded once, rescaled so later splits can't break it; every day since 1 Jan 1990 replayed: matches with a positive simulated result (2,000 paths, prices up to that day), best 5 a day, graded with the same exit rule | O(matches × 20) |
 | Long term | 5-year growth, years up, worst fall and swings per stock; the screen re-run as of 1 and 2 years ago | O(n) per stock |
 | Browser simulation | The same algorithm in JavaScript (`site/sim.js`) with seeded random numbers | tens of ms |
 

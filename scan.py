@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import shutil
 import sys
 import time
 import urllib.parse
@@ -49,11 +50,13 @@ WARMUP = 200                     # bars before the 200 EMA is trusted
 N_PATHS, MC_LOOKBACK = 10_000, 250
 CHART_BARS = 260
 THIN = 5                         # fewer past trades than this = thin evidence
-REPLAY_DAYS = 365                # the Past picks replay covers the year before the site went live
+REPLAY_FROM = pd.Timestamp("1990-01-01")  # past days are replayed from here up to the first logged top 5;
+                                          # free NSE prices only start in 1996, so the first picks come then
+HISTORY_START = "1990-01-01"
+REPLAY_PATHS = 2000             # ponytail: replay ranking uses 2,000 simulated paths (live uses 10,000) to keep CI fast
 LT_CHECKS = (250, 500)
 TOP_N = 5                        # picks a day, at most
 ZONE_ATR = 0.5                   # buy zone: from the close down to 0.5 ATR below it, so reward:risk never drops under 1.5
-LOG_DAYS = 365           # the long-term screen is also re-run as it stood 1 and 2 years ago
 
 
 def indicators(df):
@@ -362,7 +365,7 @@ def download(tickers):
             break
         if attempt:
             time.sleep(30 * attempt)
-        data = yf.download(missing, period="5y", interval="1d", group_by="ticker",
+        data = yf.download(missing, start=HISTORY_START, interval="1d", group_by="ticker",
                            auto_adjust=True, threads=True, progress=False)
         for t in missing:
             if t in data.columns.get_level_values(0):
@@ -389,23 +392,39 @@ def pct_return(R, entry, stop):
     return R * (entry - stop) / entry
 
 
-def replay_trades(x, sig, lo, hi, nc=None):
-    """The picks these rules would have shown on each day in [lo, hi), one position per stock and setup at a
-    time, graded exactly like the live picks: [date, entry, exit date, exit price, outcome, return %, Nifty %]."""
-    O, H, L, C, A = (x[k].to_numpy() for k in OHLC + ["atr"])
-    out, free = [], 0
-    for i in np.flatnonzero(sig[:-1]):
-        d = x.index[i]
-        if i < free or d < lo or d >= hi:
-            continue
-        entry, stop, target = levels(C[i], A[i])
-        w = slice(i + 1, i + 1 + MAX_DAYS)
-        r, o, held = exit_outcome(entry, stop, target, O[w], H[w], L[w], C[w])
-        ret, end = pct_return(float(r[0]), entry, stop), x.index[i + held[0]]
-        out.append([str(d.date()), round(float(entry), 2), str(end.date()), round(float(entry * (1 + ret + COST)), 2),
-                    str(o[0]), round(ret * 100, 2), nifty_change(nc, d, end)])
-        free = i + 1 + held[0]
+def replay_candidates(x, sig, lo, hi, n=REPLAY_PATHS):
+    """Every day in [lo, hi) a setup matched, with its levels and the simulated result as it stood that day,
+    from prices up to that day only: [(day, entry, stop, target, expR)]."""
+    bars, C, A = x[OHLC].to_numpy(), x.Close.to_numpy(), x.atr.to_numpy()
+    out = []
+    for i in np.flatnonzero(sig):
+        if lo <= x.index[i] < hi:
+            entry, stop, target = (round(float(v), 2) for v in levels(C[i], A[i]))
+            out.append((x.index[i], entry, stop, target, monte_carlo(bars[:i + 1], entry, stop, target, n=n)["expR"]))
     return out
+
+
+REPLAY_COLS = ["date", "sym", "setup", "entry", "exit", "px", "outcome", "ret", "nifty",
+               "stop", "target", "expR", "rank", "now", "nowRet", "how", "of"]
+
+
+def replay_top(cands, frames, days, nc=None):
+    """The daily top 5 replayed: on each trading day, the matches with a positive simulated result, best first,
+    at most TOP_N, each graded like a live pick. A day where nothing qualifies has no picks.
+    cands: [(sym, setup, day, entry, stop, target, expR)]. Returns rows in REPLAY_COLS order, newest first.
+    Fundamentals and headlines are not applied: there is no free record of them as they stood each day."""
+    by_day = {}
+    for c in cands:
+        if c[6] > 0:
+            by_day.setdefault(c[2], []).append(c)
+    rows = []
+    for d in days:
+        ranked = sorted(by_day.get(d, []), key=lambda c: -c[6])
+        for k, (sym, setup, _, entry, stop, target, expR) in enumerate(ranked[:TOP_N], 1):
+            g = grade_pick(frames.get(sym + ".NS"), d, {"entry": entry, "stop": stop, "target": target}, nc) or {}
+            rows.append([str(d.date()), sym, setup, entry, g.get("exit"), g.get("px"), g.get("outcome", "open"), g.get("ret"),
+                         g.get("nifty"), stop, target, expR, k, g.get("now"), g.get("nowRet"), g.get("how"), len(ranked)])
+    return sorted(rows, key=lambda r: (r[0], -r[12]), reverse=True)  # newest day first, rank 1 first
 
 
 def compounder(c):
@@ -527,35 +546,36 @@ def top_five(matches):
 
 
 def log_entry(m):
+    """A top-5 pick as saved for good: its levels plus the evidence behind it, so "Why?" can be shown later."""
     return {"sym": m["sym"], "name": m["name"], "setup": m["setup"], "entry": m["entry"], "zoneLow": m["zoneLow"],
-            "stop": m["stop"], "target": m["target"], "fund": f'{m["fund"]["passed"]}/{m["fund"]["of"]}'}
+            "stop": m["stop"], "target": m["target"], "fund": f'{m["fund"]["passed"]}/{m["fund"]["of"]}',
+            "why": m.get("why"), "checks": m["fund"].get("checks"),
+            "mc": {k: m["mc"][k] for k in ("pTarget", "pStop", "expR")} if "mc" in m else None,
+            "bt": {k: m["bt"][k] for k in ("n", "win", "avgR")} if "bt" in m else None,
+            "news": [{k: i[k] for k in ("t", "src", "url", "ts")} for i in m.get("news", {}).get("items", [])[:3]]}
 
 
-def compare_returns(day_picks, frames, nc, since):
-    """Return comparison: for each pick day, the combined return of that day's picks (equal money in each,
-    bought at that day's close and held to the latest close, ignoring stops and targets) next to Nifty 50,
-    on every trading day since. day_picks is {date: (kind, [symbols])}. Days with no usable price are left out."""
-    days = nc.index[nc.index >= since]
-    out = {}
-    for d, (kind, syms) in sorted(day_picks.items()):
-        t = pd.Timestamp(d)
-        if t not in days:
-            continue
-        span = days[days >= t]
-        cols = {s: frames[s + ".NS"].Close.reindex(span).ffill() for s in dict.fromkeys(syms) if s + ".NS" in frames}
-        cols = {s: c for s, c in cols.items() if not pd.isna(c.iloc[0])}
-        if cols:
-            p = pd.concat([c / c.iloc[0] for c in cols.values()], axis=1).mean(axis=1) - 1
-            out[d] = {"kind": kind, "syms": list(cols), "p": (p * 100).round(2).tolist()}
-    return {"days": [str(x.date()) for x in days], "nifty": nc[days].round(2).tolist(), "picks": out}
+def benchmark(nifty, sensex):
+    """Nifty 50 closes, extended back before Yahoo's Nifty history (17 Sep 2007) with the Sensex, rescaled to
+    meet Nifty on Nifty's first day. Both track Indian large caps closely; the page labels the Sensex part."""
+    if sensex is None or not len(sensex):
+        return nifty
+    if nifty is None or not len(nifty):
+        return sensex
+    early = sensex[sensex.index < nifty.index[0]] * (nifty.iloc[0] / sensex.asof(nifty.index[0]))
+    return pd.concat([early, nifty])
+
+
+def sig4(values):
+    """Closes to 4 significant figures (0.05% at most): old split-adjusted prices can be a few paise."""
+    return [None if pd.isna(v) else float(f"{v:.4g}") for v in values]
 
 
 def update_log(log, day, picks, today):
-    """Add a day's top 5 once (a recorded day never changes) and drop days older than 365 days."""
+    """Add a day's top 5 once (a recorded day never changes). Nothing is ever dropped."""
     if day not in log:
         log[day] = [log_entry(m) for m in picks]
-    cutoff = str(today - dt.timedelta(days=LOG_DAYS))
-    return {d: v for d, v in sorted(log.items()) if d >= cutoff}
+    return dict(sorted(log.items()))
 
 
 def write_json(path, obj):
@@ -574,7 +594,8 @@ def main():
     uni, uni_source = load_universe()
     recorded = {m["sym"] for f in history_files() for m in json.loads(f.read_text())["matches"]}
     symbols = sorted(set(uni.Symbol) | recorded)
-    frames = download([s + ".NS" for s in symbols] + ["^NSEI"])
+    frames = download([s + ".NS" for s in symbols] + ["^NSEI", "^BSESN"])
+    sensex = frames.pop("^BSESN", None)
     downloaded = len(frames) - ("^NSEI" in frames)
     t = lap("download", t)
 
@@ -606,8 +627,10 @@ def main():
 
     matches, market, replay, long_term = [], [], [], {}
     nc = nifty.Close if nifty is not None else None
-    live_from = pd.Timestamp(history_files()[0].stem) if history_files() else pd.Timestamp(bar_date)
-    replay_from = live_from - pd.Timedelta(days=REPLAY_DAYS)
+    bench = benchmark(nc, sensex.Close if sensex is not None else None)
+    log5 = json.loads(TOP5_LOG.read_text()) if TOP5_LOG.exists() else {}
+    replay_to = pd.Timestamp(min(log5)) if log5 else bar_date + pd.Timedelta(days=1)
+    five_years = bar_date - pd.DateOffset(years=5)
     for sym, name, industry in uni.itertuples(index=False):
         x = frames.get(sym + ".NS")
         if x is None or len(x) < WARMUP + MAX_DAYS or x.index[-1] != bar_date:
@@ -621,14 +644,15 @@ def main():
                                   chart[["ema20", "ema50", "ema200"]].round(2).to_numpy().tolist())])
         last = x.iloc[-1]
         market.append(stock_summary(x, sym, name, industry))
-        long_term[sym] = (name, industry, x[["Close", "ema200", "turnover"]])
+        recent = x.index >= five_years  # the backtest and the long-term screen look at the last 5 years
+        long_term[sym] = (name, industry, x.loc[recent, ["Close", "ema200", "turnover"]])
         for setup, rules in setups(x).items():
             sig = signals(rules)
-            replay += [[t[0], sym, setup, *t[1:]] for t in replay_trades(x, sig, replay_from, live_from, nc)]
+            replay += [(sym, setup, *c) for c in replay_candidates(x, sig, REPLAY_FROM, replay_to)]
             if not sig[-1]:
                 continue
             entry, stop, target = (round(float(v), 2) for v in levels(last.Close, last.atr))
-            bt = backtest(x, sig)
+            bt = backtest(x[recent], sig[recent])
             matches.append({
                 "sym": sym, "name": name, "industry": industry, "setup": setup,
                 "entry": entry, "stop": stop, "target": target,
@@ -662,6 +686,13 @@ def main():
     news_report = {"queries": len(queries), "ok": sum(r is not None for r in results),
                    "headlines": sum(len(r or []) for r in results)}
     t = lap("news", t)
+
+    # Trading days come from the stocks themselves (Nifty's own history is shorter), from the first replay match.
+    calendar = pd.DatetimeIndex(sorted(set().union(*(x.index for x in frames.values()))))
+    first = min((c[2] for c in replay), default=replay_to)
+    replay_days = calendar[(calendar >= first) & (calendar < replay_to)]
+    replay = replay_top(replay, frames, replay_days, bench)
+    t = lap("replay", t)
 
     picks, top_report = top_five(matches)
     for k, m in enumerate(picks, 1):
@@ -721,32 +752,34 @@ def main():
         "generated": meta["generated"], "barDate": day, "regime": regime, "matches": matches, "news": market_news, "meta": meta,
         "rules": {"stopATR": STOP_ATR, "targetATR": TARGET_ATR, "maxDays": MAX_DAYS, "cost": COST,
                   "minTurnoverCr": MIN_TURNOVER / 1e7, "paths": N_PATHS, "lookback": MC_LOOKBACK,
-                  "zoneATR": ZONE_ATR, "topN": TOP_N, "logDays": LOG_DAYS, "fund": F.RULES},
+                  "zoneATR": ZONE_ATR, "topN": TOP_N, "replayFrom": str(REPLAY_FROM.date()), "fund": F.RULES},
         "top": top_report,
     })
     write_json(SITE_DATA / "market.json", market)
     write_json(SITE_DATA / "track.json", track)
-    replay.sort(key=lambda t: t[0], reverse=True)
-    write_json(SITE_DATA / "replay.json", {"build": build, "from": str(replay_from.date()), "to": str(live_from.date()),
-                                           "cols": ["date", "sym", "setup", "entry", "exit", "px", "outcome", "ret", "nifty"],
+    write_json(SITE_DATA / "replay.json", {"build": build, "from": str(REPLAY_FROM.date()), "to": str(replay_to.date()),
+                                           "days": [str(d.date()) for d in replay_days],
+                                           "cols": REPLAY_COLS,
                                            "trades": replay})
-    lt = long_term_report(long_term, nc) if nc is not None else {}
+    lt = long_term_report(long_term, nc[nc.index >= five_years]) if nc is not None else {}
     for r in lt.get("stocks", []):
         f = F.assess(fund.get(r["sym"]), float(long_term[r["sym"]][2].Close.iloc[-1]), r["industry"])
         r["fund"] = [f["passed"], f["of"], f["ok"]]
     write_json(SITE_DATA / "longterm.json", {"build": build, **lt})
-    write_json(SITE_DATA / "top5.json", {"build": build, "days": LOG_DAYS, "picks": top5})
-    since = bar_date - pd.Timedelta(days=LOG_DAYS)
-    day_picks = {}
-    for t in replay:
-        day_picks.setdefault(t[0], ("replay", []))[1].append(t[1])
-    for f in history_files():
-        rec = json.loads(f.read_text())
-        day_picks[rec["date"]] = ("recorded", [m["sym"] for m in rec["matches"]])
-    for d, entries in (json.loads(TOP5_LOG.read_text()) if TOP5_LOG.exists() else {}).items():
-        day_picks[d] = ("top5", [m["sym"] for m in entries])
-    cmp = compare_returns(day_picks, frames, nc, since) if nc is not None else {"days": [], "nifty": [], "picks": {}}
-    write_json(SITE_DATA / "compare.json", {"build": build, **cmp})
+    write_json(SITE_DATA / "top5.json", {"build": build, "picks": top5})
+    # Returns vs Nifty: the page builds each day's curve itself from one close file per stock, all on one
+    # shared calendar of trading days, plus the benchmark on that calendar.
+    days = calendar[calendar >= (replay_days[0] if len(replay_days) else bar_date)]
+    shutil.rmtree(SITE_DATA / "c", ignore_errors=True)
+    for sym in {r[1] for r in replay} | {m["sym"] for e in log5.values() for m in e} | {m["sym"] for m in matches}:
+        x = frames.get(sym + ".NS")
+        if x is not None:
+            c = x.Close.reindex(days).ffill()
+            k = int(c.notna().to_numpy().argmax())
+            write_json(SITE_DATA / "c" / f"{sym}.json", {"i": k, "c": sig4(c.iloc[k:])})
+    b = bench.reindex(days).ffill() if bench is not None else pd.Series(np.nan, index=days)
+    write_json(SITE_DATA / "compare.json", {"build": build, "days": [str(d.date()) for d in days], "bench": sig4(b),
+                                            "niftyFrom": str(nc.index[0].date()) if nc is not None else None})
     # Written last: the page reads this first, then loads every data file of this one build together, so it
     # never mixes files from two runs, and an open page notices new builds and refreshes itself.
     write_json(SITE_DATA / "version.json", {

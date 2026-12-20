@@ -1200,7 +1200,7 @@ async function renderReplay() {
   $('#r-worst').innerHTML = byRet.slice(-5).reverse().map(li).join('');
 }
 
-/* ---------- look up a date: the top 5 of any day in the last 365, against today's price ---------- */
+/* ---------- look up a date: the top 5 of any day since 1 Jan 1990, against today's price ---------- */
 function pickStatus(t) {
   if (t.outcome === 'target') return `<b class="pos">Target hit</b><small>${fmtDay(t.exit)} · ${t.how === 'close' ? 'closed above it' : 'intraday high only'}</small>`;
   if (t.outcome === 'stop') return `<b class="neg">Stop loss hit</b><small>${fmtDay(t.exit)} · ${t.how === 'close' ? 'closed below it' : 'intraday low only, closed above'}</small>`;
@@ -1209,145 +1209,189 @@ function pickStatus(t) {
   return `<b class="accent-text">Active</b><small>${pctPts((t.target / t.now - 1) * 100)} to target · ${pctPts((t.now / t.stop - 1) * 100)} above the stop</small>`;
 }
 
+// Every pick day since 1 Jan 1990: the replayed top 5 until the live log began, then the live top 5.
+const replayRows = (R) => R.trades.map((r) => Object.fromEntries(R.cols.map((c, k) => [c, r[k]])));
+async function pickLog() {
+  const [L, R] = await Promise.all([loadExtra('top5').catch(() => ({ picks: [] })), loadExtra('replay')]);
+  const live = L.picks.map((t) => ({ ...t, live: true }));
+  const days = new Map(R.days.map((d) => [d, []]));
+  for (const t of replayRows(R)) days.get(t.date)?.push(t);
+  for (const d of new Set(live.map((t) => t.date))) days.set(d, live.filter((t) => t.date === d).sort((a, b) => a.rank - b.rank));
+  return { days, dates: [...days.keys()].sort().reverse() };
+}
+
 async function renderLookup() {
-  let L = { picks: [] };
-  try { L = await loadExtra('top5'); } catch (e) { /* the lookup still works on all recorded picks */ }
-  const cutoff = new Date(Date.parse(S.barDate) - (S.rules.logDays || 365) * 864e5).toISOString().slice(0, 10);
-  const topDays = new Set(L.picks.map((t) => t.date));
-  const dates = [...new Set([...L.picks.map((t) => t.date), ...T.trades.map((t) => t.date)])].filter((d) => d >= cutoff).sort().reverse();
+  let P;
+  try { P = await pickLog(); } catch (e) { $('#t-date-note').textContent = `The pick log could not be loaded (${e.message}).`; return; }
+  const { days, dates } = P;
   if (!dates.includes(st.track.date)) st.track.date = dates[0];
-  datePicker($('#t-date'), dates, st.track.date, (x) => (topDays.has(x) ? { cls: 'top5', text: 'top 5' } : { cls: 'recorded', text: 'all setups' }),
-    (x) => { st.track.date = x; renderLookup(); });
-  const d = st.track.date, top = topDays.has(d), amount = st.track.amount;
-  const rows = top ? L.picks.filter((t) => t.date === d).sort((a, b) => a.rank - b.rank) : T.trades.filter((t) => t.date === d);
-  const first = [...topDays].sort()[0];
+  const d = st.track.date, rows = days.get(d) || [];
+  datePicker($('#t-date'), dates, d, (x) => dayKind(days.get(x)), (x) => { st.track.date = x; renderLookup(); });
+  const amount = st.track.amount;
   $('#t-date-note').textContent = !d ? 'No picks recorded yet.'
-    : top ? `The top ${rows.length} shown on ${fmtDay(d)}${rows.length < 5 ? `: only ${rows.length} passed both steps that day` : ''}. Status follows the rule: the first of target or stop loss, or a time exit after ${S.rules.maxDays} trading days. "Return now" compares today's price with the top of the entry zone.`
-    : `The daily top 5 ${first ? `started on ${fmtDay(first)}` : 'starts with the next trading day'}, so this day shows every setup the site listed, before the fundamental screen existed. Only the last ${S.rules.logDays || 365} days are kept.`;
+    : !rows.length ? `No stock qualified on ${fmtDay(d)}, so there were no picks that day. Some days have none, and that is by design.`
+    : rows[0].live ? `The live top ${rows.length} shown on ${fmtDay(d)}${rows.length < 5 ? `: only ${rows.length} passed both steps that day` : ''}. Status follows the rule: the first of target or stop loss, or a time exit after ${S.rules.maxDays} trading days. "Return now" compares today's price with the top of the entry zone.`
+    : `Replayed top ${rows.length} for ${fmtDay(d)}: the same fixed rules run on prices up to that day, at most 5 a day, ranked by simulated result. Fundamentals and headlines are not applied to replayed days (no free record of them as they stood then). Nobody saw these picks at the time.`;
   const n = (o) => rows.filter((t) => t.outcome === o).length, rets = rows.filter((t) => t.nowRet != null).map((t) => t.nowRet);
   $('#t-date-kpis').innerHTML = rows.length ? [
-    kpi('Picks', num(rows.length), fmtDay(d), '', 'today'),
+    kpi('Picks', num(rows.length), `${fmtDay(d)} · ${rows[0].live ? 'live' : 'replayed'}`, '', 'today'),
     kpi('Target hit', num(n('target')), `${n('stop')} stop loss · ${n('time')} time exit`, '', 'check'),
     kpi('Still active', num(n('open')), 'within the 20-day window', '', 'clock'),
     kpi('Average return now', `<span class="${tone(mean(rets))}">${pctPts(rets.length ? mean(rets) : null, 2)}</span>`, `${money(rets.reduce((a, r) => a + (amount * r) / 100, 0))} on ₹${inr(amount, 0)} each`, '', 'trend'),
   ].join('') : '';
-  $('#t-date-table tbody').innerHTML = rows.map((t) => `<tr>
-      <td class="span2" data-label="Stock"><strong>${top ? `#${t.rank} ` : ''}${esc(t.sym)}</strong><small>${esc(t.name || bySym.get(t.sym)?.name || '')} · ${esc(t.setup)}${t.fund ? ` · fundamentals ${esc(t.fund)}` : ''}</small></td>
+  $('#t-date-table tbody').innerHTML = rows.map((t, k) => `<tr>
+      <td class="span2" data-label="Stock"><strong>#${t.rank} ${esc(t.sym)}</strong><small>${esc(t.name || bySym.get(t.sym)?.name || '')} · ${esc(t.setup)}${t.fund ? ` · fundamentals ${esc(t.fund)}` : ''}</small>${whyButton(k)}</td>
       <td class="n" data-label="Entry zone">${t.zoneLow ? `₹${px(t.zoneLow)} – ` : ''}₹${px(t.entry)}</td>
       <td class="n" data-label="Stop loss">₹${px(t.stop)}<small>${signed(t.stop / t.entry - 1)}</small></td>
       <td class="n" data-label="Target">₹${px(t.target)}<small>${signed(t.target / t.entry - 1)}</small></td>
       <td class="n" data-label="Price now">${t.now == null ? '–' : `₹${px(t.now)}`}</td>
       <td class="n ${tone(t.nowRet)}" data-label="Return now"><b>${pctPts(t.nowRet, 2)}</b><small>${t.nowRet == null ? '' : money((amount * t.nowRet) / 100)}</small></td>
       <td class="status" data-label="Status">${pickStatus(t)}</td>
-    </tr>`).join('');
+    </tr><tr class="why-row" hidden><td colspan="7">${whyHtml(t)}</td></tr>`).join('');
   $('#t-date-table').closest('.tbl').hidden = !rows.length;
 }
+// "Why?" for one pick: the evidence the rules used that day. Live picks carry what was saved with them;
+// replayed picks have the rules, levels and simulation, but no fundamentals or news (no record from then).
+const SETUP_RULES = {
+  'Trend pullback': ['Close above the 200-day EMA', '20-day EMA above the 50-day EMA', 'RSI(14) crossed back above 40', 'Average daily turnover above ₹10 crore'],
+  Breakout: ['Close above the previous 55-day high', 'Volume above 1.5× its 20-day average', 'Average daily turnover above ₹10 crore'],
+};
+function whyHtml(t) {
+  const r = S.rules, atr = (t.entry - t.stop) / r.stopATR, live = !!t.live;
+  const rules = (t.why || (SETUP_RULES[t.setup] || []).map((x) => [x, ''])).map(([x, v]) => `<li class="pos"><span class="fmark">${icon('check')}</span><span>${esc(x)}</span><b>${esc(v)}</b></li>`).join('');
+  const fund = t.checks ? fundList({ checks: t.checks, ok: true, passed: +String(t.fund).split('/')[0], of: +String(t.fund).split('/')[1] })
+    : live ? `<p class="small">Passed ${esc(t.fund || '–')} fundamental checks. The figures behind them were saved only from 21 Dec 2026 on.</p>`
+    : '<p class="small muted">Not applied: there is no free record of company figures as they stood on that day.</p>';
+  const news = t.news?.length ? `<ul class="why-news">${t.news.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.t)}</a><small>${esc(n.src || '')}${n.ts ? ` · ${fmtDay(n.ts.slice(0, 10))}` : ''}</small></li>`).join('')}</ul>`
+    : `<p class="small muted">${live ? (t.why ? 'No headlines about the company that week; none flagged a regulator.' : 'Headlines were saved only from 21 Dec 2026 on.') : 'Not applied: there is no free news archive for that day.'}</p>`;
+  const sim = t.mc ? `${pct(t.mc.pTarget)} of 10,000 simulated paths hit the target first and ${pct(t.mc.pStop)} the stop loss; average result ${signedR(t.mc.expR)}.`
+    : t.expR != null ? `Average result ${signedR(t.expR)} over 2,000 simulated 20-day paths built from the 250 trading days before.` : 'Not saved for this pick.';
+  return `<div class="why-box">
+    <section><h4>1 · Chart rules it met on ${fmtDay(t.date)}</h4><ul class="fund">${rules}</ul><p class="small muted">${esc(t.setup)} setup${t.why ? ', with the values that day' : ''}. A pick needs every rule to hold.</p></section>
+    <section><h4>2 · Simulated odds and rank</h4><p class="small">${sim}</p><p class="small">${t.of ? `Ranked #${t.rank} of ${plural(t.of, 'stock')} that qualified that day (only the best ${r.topN} are picked).` : `Ranked #${t.rank} that day by simulated result.`}${t.bt ? ` On this stock the same setup appeared ${plural(t.bt.n, 'time')} in the last 5 years, won ${pct(t.bt.win)}, average ${signedR(t.bt.avgR)}.` : ''}</p></section>
+    <section><h4>3 · Levels</h4><p class="small">Entry at the close ₹${px(t.entry)}. Stop loss ₹${px(t.stop)} = close − ${r.stopATR} × ATR (₹${px(atr)}, the average daily range). Target ₹${px(t.target)} = close + ${r.targetATR} × ATR. Time exit after ${r.maxDays} trading days.</p></section>
+    <section><h4>4 · Fundamentals</h4>${fund}</section>
+    <section><h4>5 · News</h4>${news}</section>
+    <p class="small muted">Fixed rules, not a recommendation. Educational only.</p>
+  </div>`;
+}
+const signedR = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${(+v).toFixed(2)} R`);
+const whyButton = (k) => `<button type="button" class="why-btn" data-why="${k}" aria-expanded="false">${icon('info')} Why?</button>`;
+function toggleWhy(e) {
+  const b = e.target.closest('[data-why]');
+  if (!b) return;
+  const row = b.closest('tr').nextElementSibling, open = row.hidden;
+  row.hidden = !open;
+  b.setAttribute('aria-expanded', String(open));
+}
+
+const dayKind = (rows) => (!rows?.length ? { cls: 'none', text: 'no picks' }
+  : rows[0].live ? { cls: 'top5', text: `live top 5, ${plural(rows.length, 'pick')}` } : { cls: 'replay', text: `replayed, ${plural(rows.length, 'pick')}` });
 
 async function exportLog() {
-  let L;
-  try { L = await loadExtra('top5'); } catch (e) { toast('The log could not be loaded'); return; }
-  const head = ['Date', 'Rank', 'Symbol', 'Company', 'Setup', 'Entry zone low', 'Entry zone high', 'Stop loss', 'Target', 'Risk %', 'Reward %', 'Fundamentals passed', 'Price now', 'Return now %', 'Status', 'Status date', 'Crossed at'];
+  let P;
+  try { P = await pickLog(); } catch (e) { toast('The log could not be loaded'); return; }
+  const head = ['Date', 'Source', 'Rank', 'Symbol', 'Company', 'Setup', 'Entry zone low', 'Entry zone high', 'Stop loss', 'Target', 'Risk %', 'Reward %', 'Fundamentals passed', 'Price now', 'Return now %', 'Status', 'Status date', 'Crossed at'];
   const word = { target: 'Target hit', stop: 'Stop loss hit', time: 'Time exit', open: 'Active' };
-  downloadCsv(`nse-top5-log-${S.barDate}.csv`, [head, ...L.picks.map((t) => [t.date, t.rank, t.sym, t.name, t.setup, t.zoneLow, t.entry, t.stop, t.target,
-    round2((1 - t.stop / t.entry) * 100), round2((t.target / t.entry - 1) * 100), t.fund, t.now, t.nowRet, word[t.outcome], t.outcome === 'open' ? '' : t.exit, t.how || ''])]);
+  const rows = P.dates.flatMap((d) => (P.days.get(d).length ? P.days.get(d).map((t) => [t.date, t.live ? 'live' : 'replayed', t.rank, t.sym, t.name || bySym.get(t.sym)?.name || '', t.setup, t.zoneLow ?? '', t.entry, t.stop, t.target,
+    round2((1 - t.stop / t.entry) * 100), round2((t.target / t.entry - 1) * 100), t.fund ?? '', t.now, t.nowRet, word[t.outcome], t.outcome === 'open' ? '' : t.exit, t.how || ''])
+    : [[d, 'replayed', '', '', 'No picks this day']]));
+  downloadCsv(`nse-top5-log-${S.barDate}.csv`, [head, ...rows]);
 }
 
-/* ---------- calendar date picker: a month grid where only days with picks can be chosen ---------- */
-// dates: newest first. describe(date) -> { cls, text }. onPick(date) is called with the chosen day.
+/* ---------- date picker: year, month and day dropdowns, then OK ---------- */
+// dates: every pick day, newest first. describe(date) -> { cls, text }. onPick(date) is called on OK.
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const FIRST_YEAR = 1990;
 function datePicker(root, dates, value, describe, onPick) {
-  const cal = root._cal ||= { open: false, month: null };
-  if (!dates.length) { root.innerHTML = '<span class="muted">No pick days yet.</span>'; return; }
-  const has = new Set(dates), at = dates.indexOf(value), lo = dates.at(-1).slice(0, 7), hi = dates[0].slice(0, 7);
-  if (!cal.month) cal.month = (value || dates[0]).slice(0, 7);
-  const [y, m] = cal.month.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1));
-  const len = new Date(Date.UTC(y, m, 0)).getUTCDate(), lead = (first.getUTCDay() + 6) % 7;
-  const title = first.toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const days = Array.from({ length: len }, (_, j) => {
-    const d = `${cal.month}-${String(j + 1).padStart(2, '0')}`;
-    if (!has.has(d)) return `<span class="cal-off">${j + 1}</span>`;
-    const w = describe(d);
-    return `<button type="button" class="cal-day ${w.cls}" data-day="${d}" aria-pressed="${d === value}" aria-label="${fmtDay(d)}, ${esc(w.text)}" title="${esc(w.text)}">${j + 1}</button>`;
-  });
-  const kinds = [...new Map(dates.map((d) => { const w = describe(d); return [w.cls, w.text.split(',')[0]]; }))];
-  root.innerHTML = `
-    <button type="button" class="btn cal-step" data-step="1" aria-label="Earlier pick day"${at >= dates.length - 1 ? ' disabled' : ''}>‹</button>
-    <button type="button" class="btn cal-toggle" aria-haspopup="dialog" aria-expanded="${cal.open}">${icon('cal')}<span>${value ? `${fmtDay(value)} · ${esc(describe(value).text)}` : 'Choose a day'}</span></button>
-    <button type="button" class="btn cal-step" data-step="-1" aria-label="Later pick day"${at <= 0 ? ' disabled' : ''}>›</button>
-    <div class="cal" role="dialog" aria-label="Choose a pick day" data-ym="${cal.month}"${cal.open ? '' : ' hidden'}>
-      <div class="cal-head">
-        <button type="button" class="btn cal-nav" data-month="-1" aria-label="Previous month"${cal.month <= lo ? ' disabled' : ''}>‹</button>
-        <b>${title}</b>
-        <button type="button" class="btn cal-nav" data-month="1" aria-label="Next month"${cal.month >= hi ? ' disabled' : ''}>›</button>
-      </div>
-      <div class="cal-grid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w) => `<span class="cal-wd">${w}</span>`).join('')}${'<span></span>'.repeat(lead)}${days.join('')}</div>
-      <div class="cal-foot">
-        <span class="cal-keys">${kinds.map(([c, t]) => `<span><i class="cal-dot ${c}"></i>${esc(t)}</span>`).join('')}</span>
-        <span><button type="button" class="link" data-jump="${dates.at(-1)}">Oldest</button> · <button type="button" class="link" data-jump="${dates[0]}">Latest</button></span>
-      </div>
-    </div>`;
-  if (cal.focus) { root.querySelector(cal.focus)?.focus(); cal.focus = null; }
-  const rerender = () => datePicker(root, dates, value, describe, onPick);
-  root.onclick = (e) => {
-    e.stopPropagation(); // the page's outside-click handler would close the calendar on a month change
-    const b = e.target.closest('button');
-    if (!b || b.disabled) return;
-    if (b.dataset.day || b.dataset.jump || b.dataset.step) {
-      const d = b.dataset.day || b.dataset.jump || dates[at + +b.dataset.step];
-      Object.assign(cal, { open: b.dataset.step ? cal.open : false, month: d.slice(0, 7) });
-      cal.focus = b.dataset.step && document.activeElement === b ? `[data-step="${b.dataset.step}"]` : b.dataset.step ? null : '.cal-toggle';
-      onPick(d); // the tab re-renders, which calls datePicker again and restores the focus
-    } else if (b.dataset.month) {
-      const t = new Date(Date.UTC(y, m - 1 + +b.dataset.month, 1));
-      cal.month = t.toISOString().slice(0, 7);
-      rerender();
-      (root.querySelector(`[data-month="${b.dataset.month}"]:not([disabled])`) || root.querySelector('[data-month]:not([disabled])'))?.focus();
-    } else if (b.classList.contains('cal-toggle')) {
-      Object.assign(cal, { open: !cal.open, month: (value || dates[0]).slice(0, 7) });
-      rerender();
-      if (cal.open) root.querySelector('.cal-day[aria-pressed="true"]')?.focus();
-    }
+  const p = root._dp ||= {};
+  if (p.value !== value) Object.assign(p, { value, y: (value || dates[0] || '').slice(0, 4), m: (value || dates[0] || '').slice(5, 7), d: value });
+  if (!dates.length) { root.innerHTML = '<p class="muted">No pick days yet.</p>'; return; }
+  const years = new Set(dates.map((x) => x.slice(0, 4))), months = new Set(dates.map((x) => x.slice(0, 7)));
+  const inMonth = dates.filter((x) => x.startsWith(`${p.y}-${p.m}`)).reverse();
+  if (!inMonth.includes(p.d)) p.d = inMonth.find((x) => x.slice(8) === (value || '').slice(8)) || inMonth[0] || null;
+  const at = dates.indexOf(value), last = +dates[0].slice(0, 4);
+  const opt = (v, text, on, none) => `<option value="${v}"${on ? ' selected' : ''}>${text}${none ? ' (no data)' : ''}</option>`;
+  const yearOpts = Array.from({ length: last - FIRST_YEAR + 1 }, (_, k) => String(last - k)).map((yr) => opt(yr, yr, yr === p.y, !years.has(yr))).join('');
+  const monthOpts = MONTH_NAMES.map((name, k) => { const mm = String(k + 1).padStart(2, '0'); return opt(mm, name, mm === p.m, !months.has(`${p.y}-${mm}`)); }).join('');
+  const dayOpts = inMonth.length ? inMonth.map((x) => opt(x, `${+x.slice(8)} ${day(x).toLocaleDateString('en-IN', { weekday: 'short' })} · ${esc(describe(x).text)}`, x === p.d)).join('') : '<option value="">No data</option>';
+  const why = +p.y < 1996 ? 'Free NSE price data starts in 1996 (NSE itself opened in November 1994), so the first picks are from late 1996.' : 'There is no price data for that month; choose another.';
+  root.innerHTML = `<form class="dsel" novalidate>
+      <button type="button" class="btn dsel-step" data-step="1" aria-label="Earlier pick day"${at >= dates.length - 1 ? ' disabled' : ''}>‹</button>
+      <label><span>Year</span><select data-part="y">${yearOpts}</select></label>
+      <label><span>Month</span><select data-part="m">${monthOpts}</select></label>
+      <label class="dsel-day"><span>Day</span><select data-part="d"${inMonth.length ? '' : ' disabled'}>${dayOpts}</select></label>
+      <button type="submit" class="btn primary dsel-ok"${p.d ? '' : ' disabled'}>OK</button>
+      <button type="button" class="btn dsel-step" data-step="-1" aria-label="Later pick day"${at <= 0 ? ' disabled' : ''}>›</button>
+    </form>
+    <p class="small dsel-msg">${inMonth.length ? `Showing <b>${value ? fmtDay(value) : '–'}</b>${value ? ` · ${esc(describe(value).text)}` : ''}${p.d && p.d !== value ? '. Press OK to show the chosen day.' : ''}` : `<b>No data for ${MONTH_NAMES[+p.m - 1]} ${p.y}.</b> ${why}`}</p>`;
+  if (p.focus) { root.querySelector(p.focus)?.focus(); p.focus = null; }
+  const rerender = (focus) => { p.focus = focus; datePicker(root, dates, value, describe, onPick); };
+  root.onchange = (e) => {
+    const part = e.target.dataset.part;
+    if (part === 'd') { p.d = e.target.value; return rerender('[data-part="d"]'); }
+    p[part] = e.target.value;
+    if (part === 'y' && years.has(p.y) && !months.has(`${p.y}-${p.m}`)) p.m = [...months].filter((x) => x.startsWith(p.y)).sort()[0].slice(5); // the year's first month with data
+    p.d = null;
+    rerender(`[data-part="${part}"]`);
   };
-  root.onkeydown = (e) => {
-    if (e.key === 'Escape' && cal.open) { e.stopPropagation(); cal.open = false; rerender(); root.querySelector('.cal-toggle').focus(); }
+  root.onsubmit = (e) => { e.preventDefault(); if (p.d) { p.focus = '.dsel-ok'; onPick(p.d); } };
+  root.onkeydown = (e) => { if (e.key === 'Enter' && e.target.matches('select')) { e.preventDefault(); root.querySelector('form').requestSubmit(); } };
+  root.onclick = (e) => {
+    const b = e.target.closest('[data-step]');
+    if (b && !b.disabled) { p.focus = `[data-step="${b.dataset.step}"]`; onPick(dates[at + +b.dataset.step]); }
   };
 }
-document.addEventListener('click', () => {
-  for (const r of $$('.datepick')) if (r._cal?.open) { r._cal.open = false; r.querySelector('.cal').hidden = true; r.querySelector('.cal-toggle').setAttribute('aria-expanded', 'false'); }
-});
 
 /* ---------- returns vs Nifty: one day's picks held to today, next to Nifty 50 ---------- */
-const COMPARE_KIND = { top5: 'top 5', recorded: 'all setups', replay: 'replayed' };
 async function renderCompare() {
-  let C;
-  try { C = await loadExtra('compare'); } catch (e) { $('#v-kpis').innerHTML = `<p class="empty">The comparison could not be loaded (${esc(e.message)}).</p>`; return; }
-  const dates = Object.keys(C.picks).sort().reverse();
-  if (!dates.includes(st.compare.date)) st.compare.date = dates[0];
-  const d = st.compare.date, P = C.picks[d];
-  datePicker($('#v-date'), dates, d, (x) => ({ cls: C.picks[x].kind, text: `${COMPARE_KIND[C.picks[x].kind]}, ${plural(C.picks[x].syms.length, 'stock')}` }),
-    (x) => { st.compare.date = x; renderCompare(); });
-  if (!P) { $('#v-note').textContent = 'No picks recorded yet.'; $('#v-kpis').innerHTML = ''; $('#v-chart').closest('.card').hidden = true; return; }
-  const i0 = C.days.indexOf(d), days = C.days.slice(i0);
-  const nifty = C.nifty.slice(i0).map((v) => round2((v / C.nifty[i0] - 1) * 100));
-  const mine = P.p.at(-1), idx = nifty.at(-1), gap = mine - idx, amount = st.track.amount, total = amount * P.syms.length;
-  $('#v-note').innerHTML = `${P.kind === 'top5' ? `The daily top 5 had ${plural(P.syms.length, 'pick')}` : P.kind === 'recorded' ? `The site listed ${plural(P.syms.length, 'setup')} (before the top 5 existed)` : `The same rules would have shown ${plural(P.syms.length, 'setup')} (replayed, before the site went live)`} on ${fmtDay(d)}: ${P.syms.map(esc).join(', ')}.`;
+  let C, P;
+  try { [C, P] = await Promise.all([loadExtra('compare'), pickLog()]); } catch (e) { $('#v-kpis').innerHTML = `<p class="empty">The comparison could not be loaded (${esc(e.message)}).</p>`; return; }
+  const dates = P.dates;
+  if (!dates.includes(st.compare.date)) st.compare.date = dates.find((x) => P.days.get(x).length && x < C.days.at(-1)) || dates[0]; // the newest day with a line to draw
+  const d = st.compare.date, rows = P.days.get(d) || [];
+  datePicker($('#v-date'), dates, d, (x) => dayKind(P.days.get(x)), (x) => { st.compare.date = x; renderCompare(); });
+  const hide = (msg) => { $('#v-note').textContent = msg; $('#v-kpis').innerHTML = ''; $('#v-chart').closest('.card').hidden = true; $('#v-picks tbody').innerHTML = ''; };
+  if (!d) return hide('No picks recorded yet.');
+  if (!rows.length) return hide(`No stock qualified on ${fmtDay(d)}, so there were no picks and the money would have stayed in cash. Choose another day.`);
+  const syms = [...new Set(rows.map((t) => t.sym))];
+  const files = await Promise.all(syms.map((x) => loadExtra(`c/${x}`).catch(() => null)));
+  if (st.compare.date !== d) return; // another day was chosen while the prices loaded
+  const i0 = C.days.indexOf(d), days = C.days.slice(Math.max(i0, 0));
+  // Equal money in each pick at that day's close, held to the latest close.
+  const lines = files.map((f) => (f && i0 - f.i >= 0 && f.c[i0 - f.i] ? f.c.slice(i0 - f.i).map((v) => v / f.c[i0 - f.i]) : null)).filter(Boolean);
+  if (i0 < 0 || !lines.length) return hide(`No prices are available for the picks of ${fmtDay(d)}.`);
+  const mineAll = days.map((_, k) => round2((mean(lines.map((l) => l[k])) - 1) * 100));
+  const b0 = C.bench[i0], benchAll = b0 ? days.map((_, k) => (C.bench[i0 + k] == null ? null : round2((C.bench[i0 + k] / b0 - 1) * 100))) : null;
+  const sensex = d < C.niftyFrom, idxName = sensex ? 'Nifty 50 (Sensex before 17 Sep 2007)' : 'Nifty 50';
+  const mine = mineAll.at(-1), idx = benchAll?.at(-1), gap = idx == null ? null : mine - idx, amount = st.track.amount, total = amount * lines.length;
+  $('#v-note').innerHTML = `${rows[0].live ? 'The live top 5' : 'The replayed top 5 (same rules on prices up to that day; fundamentals and headlines not applied)'} had ${plural(rows.length, 'pick')} on ${fmtDay(d)}: ${syms.map(esc).join(', ')}.${sensex && b0 ? ' Nifty 50 data on Yahoo starts on 17 Sep 2007, so the Sensex stands in before that.' : ''}`;
   $('#v-kpis').innerHTML = [
     kpi('Picks combined', `<span class="${tone(mine)}">${pctPts(mine, 2)}</span>`, `${money((total * mine) / 100)} on ₹${inr(amount, 0)} in each`, '', 'today'),
-    kpi('Nifty 50', `<span class="${tone(idx)}">${pctPts(idx, 2)}</span>`, `${money((total * idx) / 100)} on the same ₹${inr(total, 0)}`, '', 'market'),
-    kpi(gap >= 0 ? 'Picks ahead by' : 'Picks behind by', `<span class="${tone(gap)}">${Math.abs(gap).toFixed(2)} pts</span>`, `percentage points, ${fmtDay(d)} to ${fmtDay(days.at(-1))}`, '', 'trend'),
-    kpi('Trading days', num(days.length - 1), days.length > 1 ? `ahead of Nifty 50 on ${num(P.p.filter((v, k) => k && v > nifty[k]).length)} of them` : 'picked on the latest day: the line starts tomorrow', '', 'clock'),
+    kpi(idxName, idx == null ? '–' : `<span class="${tone(idx)}">${pctPts(idx, 2)}</span>`, idx == null ? 'No free index data before 1 Jul 1997' : `${money((total * idx) / 100)} on the same ₹${inr(total, 0)}`, '', 'market'),
+    kpi(gap == null ? 'Picks against the index' : gap >= 0 ? 'Picks ahead by' : 'Picks behind by', gap == null ? '–' : `<span class="${tone(gap)}">${Math.abs(gap).toFixed(2)} pts</span>`, `percentage points, ${fmtDay(d)} to ${fmtDay(days.at(-1))}`, '', 'trend'),
+    kpi('Trading days', num(days.length - 1), days.length < 2 ? 'picked on the latest day: the line starts tomorrow' : benchAll ? `ahead of the index on ${num(mineAll.filter((v, k) => k && benchAll[k] != null && v > benchAll[k]).length)} of them` : 'since the pick day', '', 'clock'),
   ].join('');
+  $('#v-bench-name').textContent = idxName;
+  $('#v-picks tbody').innerHTML = rows.map((t, k) => {
+    const f = files[syms.indexOf(t.sym)], j = f ? i0 - f.i : -1, r = f && j >= 0 && f.c[j] ? (f.c.at(-1) / f.c[j] - 1) * 100 : null;
+    return `<tr><td data-label="Stock"><strong>#${t.rank} ${esc(t.sym)}</strong><small>${esc(t.name || bySym.get(t.sym)?.name || '')} · ${esc(t.setup)}</small>${whyButton(k)}</td>
+      <td class="n" data-label="Bought at">₹${px(t.entry)}</td><td class="n ${tone(r)}" data-label="Held to today"><b>${pctPts(r, 2)}</b><small>${r == null ? '' : money((amount * r) / 100)}</small></td></tr>
+      <tr class="why-row" hidden><td colspan="3">${whyHtml(t)}</td></tr>`;
+  }).join('');
   const el = $('#v-chart');
   el.closest('.card').hidden = false;
   draw(el, async () => {
     const chart = await makeChart(el), LC = window.LightweightCharts;
-    chart.applyOptions({ localization: { priceFormatter: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%` } });
+    // minBarSpacing lets decades of daily points fit the width
+    chart.applyOptions({ localization: { priceFormatter: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%` }, timeScale: { minBarSpacing: 0.01 } });
     const line = (data, color, title) => {
       const s = chart.addSeries(LC.LineSeries, { color, lineWidth: 2, title, priceLineVisible: false });
-      s.setData(days.map((t, k) => ({ time: t, value: data[k] })));
+      s.setData(days.map((t, k) => (data[k] == null ? { time: t } : { time: t, value: data[k] })));
       return s;
     };
-    line(P.p, cssVar('--accent'), 'Picks').createPriceLine({ price: 0, color: cssVar('--muted'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
-    line(nifty, cssVar('--muted'), 'Nifty 50');
+    line(mineAll, cssVar('--accent'), 'Picks').createPriceLine({ price: 0, color: cssVar('--muted'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    if (benchAll) line(benchAll, cssVar('--muted'), sensex ? 'Index' : 'Nifty 50');
     chart.timeScale().fitContent();
   });
 }
@@ -1423,8 +1467,8 @@ function renderGuide() {
     ['Is the data always correct and up to date?', `<p>As correct as free data allows, and the site tells you when it is not. Prices come from Yahoo Finance, which is sometimes late or wrong for Indian stocks. So every update also downloads NSE's own end-of-day files for the last 8 trading days: missing bars are filled from NSE, and on the newest day every closing price is checked against NSE and replaced with NSE's. A trading day is used only once NSE has published its official file, so half-finished intraday prices never appear.</p><p>Last update: <b>${nse.matched ?? 0} of ${nse.checked ?? 0}</b> Yahoo closes matched NSE, <b>${nse.filled ?? 0}</b> bars came from NSE and <b>${corrected.length}</b> were corrected. An update is refused if fewer than 80% of stocks download, and a day is only recorded in Past picks when NSE verified it.</p><p>It is <b>end-of-day</b> data, not live prices.</p>`],
     ['How does the site stay in sync and never show stale data?', `<p>Updates are driven by the data, not by the clock. Every 30 minutes a small check asks NSE for its newest end-of-day file and compares it with the trading day this site shows. If NSE has something newer, or the site's latest day is not verified yet, a full update runs at once. GitHub's free scheduler sometimes starts runs hours late or skips them, so no single run matters: the next check simply catches up.</p><p>Each update has its own version. This page loads every file of one version together, so it never mixes old and new data, and while it is open it looks for a newer version every two minutes and refreshes itself, code included. If NSE's file for the latest day is due but not out yet, a banner at the top says so.</p>`],
     ['Does it read the news? Do headlines change the picks?', `<p>Yes, it reads them, and no, they never change the picks. Each run searches Google News for every matched company over the last 7 days and drops headlines that do not name the company. Each headline gets a rough tone tag from a word list (rises, rallies, falls, probe…) and event tags such as Results, Dividend, Corporate action or Regulatory. A headline that mentions results or a regulator is a reason to read closely before acting.</p><p>News does not change which stocks match or their order, because word-count tone has no proven edge. The rules and Past picks decide; the headlines are context.</p>`],
-    ['How is the daily top 5 chosen?', `<p>In two steps, always in this order.</p><p><b>Step 1, fundamentals.</b> Every matched stock is checked against fixed rules on its yearly figures from Yahoo Finance: ${Object.values(S.rules.fund || {}).map(esc).join('; ')}. Lenders skip the debt, interest and cash-flow checks, because borrowing is their business. A stock must pass every check that applies; a missing figure counts as a fail. A stock that fails is never in the top 5, however good its chart looks.</p><p><b>Step 2, technicals.</b> Of the stocks that pass, those with a positive simulated result are ranked by it, and the best five are shown with an entry zone (from the close down to ${S.rules.zoneATR} ATR below it, so reward to risk stays at least 1.5 : 1), a stop loss, a target and a ${S.rules.maxDays}-day time limit. A stock with a regulator headline (SEBI, RBI, a probe, a penalty, a court case) this week is left out. If fewer than five qualify, fewer are shown.</p><p>Each day's top 5 is saved and kept for 365 days. In <b>Past picks → Look up a date</b> you can see how any day's picks did, and download the whole log as a CSV.</p><p><b>Not checked:</b> promoter pledging, governance and business quality (moat) need annual reports and filings that no free data feed provides reliably. Yahoo's figures can also differ from a company's own reports. Read the annual report before relying on any name.</p>`],
-    ['Why should I trust the picks?', '<p>You should not trust them blindly, and you do not have to. <b>Past picks</b> shows every stock the site has listed, what it did next and what ₹10,000 (or any amount you choose) would have made or lost, next to the same money in Nifty 50. Because the live record is short, the same fixed rules are also replayed over the year before launch. If the numbers there are not convincing, that is your answer. For long-term investing, the <b>Long term</b> tab shows how its screen did when run 1 and 2 years ago.</p>'],
+    ['How is the daily top 5 chosen?', `<p>In two steps, always in this order.</p><p><b>Step 1, fundamentals.</b> Every matched stock is checked against fixed rules on its yearly figures from Yahoo Finance: ${Object.values(S.rules.fund || {}).map(esc).join('; ')}. Lenders skip the debt, interest and cash-flow checks, because borrowing is their business. A stock must pass every check that applies; a missing figure counts as a fail. A stock that fails is never in the top 5, however good its chart looks.</p><p><b>Step 2, technicals.</b> Of the stocks that pass, those with a positive simulated result are ranked by it, and the best five are shown with an entry zone (from the close down to ${S.rules.zoneATR} ATR below it, so reward to risk stays at least 1.5 : 1), a stop loss, a target and a ${S.rules.maxDays}-day time limit. A stock with a regulator headline (SEBI, RBI, a probe, a penalty, a court case) this week is left out. If fewer than five qualify, fewer are shown.</p><p>Each day's top 5 is saved and never removed. Days before the live log began (back to 1 Jan 1990; free price data starts in 1996) are replayed with the same rules on prices only. In <b>Past picks → Look up a date</b> you can see how any day's picks did, and download the whole log as a CSV.</p><p><b>Not checked:</b> promoter pledging, governance and business quality (moat) need annual reports and filings that no free data feed provides reliably. Yahoo's figures can also differ from a company's own reports. Read the annual report before relying on any name.</p>`],
+    ['Why should I trust the picks?', '<p>You should not trust them blindly, and you do not have to. <b>Past picks</b> shows every stock the site has listed, what it did next and what ₹10,000 (or any amount you choose) would have made or lost, next to the same money in Nifty 50. Because the live record is short, the same fixed rules are also replayed on every trading day since 1 Jan 1990, at most 5 picks a day. If the numbers there are not convincing, that is your answer. For long-term investing, the <b>Long term</b> tab shows how its screen did when run 1 and 2 years ago.</p>'],
     ['Is this a buy or sell recommendation?', '<p>No. It is an educational screener that lists stocks matching fixed, published rules. It is not registered with SEBI and gives no advice. The levels are where the rule would enter, be proven wrong, or take profit; they are not instructions.</p>'],
     ['When does it update?', `<p>On every NSE trading day, within about 30 minutes of NSE publishing its official end-of-day files (usually 6–7 PM IST). The page you have open refreshes itself; you can also press <b>Check now</b> in the status panel or the <kbd>U</kbd> key.</p>`],
     ['Why do the backtest and the simulation disagree?', '<p>They answer different questions. The backtest replays the exact rule on that stock\'s past (often only 5–20 trades, so it is noisy). The simulation builds 10,000 futures from the stock\'s last year of daily moves, so it reflects recent volatility but ignores trends and news. When both are positive the evidence is stronger; when they disagree, be careful.</p>'],
@@ -1433,15 +1477,15 @@ function renderGuide() {
   ].map(([q, a], i) => `<details${i === 0 ? ' open' : ''}><summary>${q}</summary>${a}</details>`).join('');
 
   const algo = [
-    ['Download', 'One threaded batch request to Yahoo Finance for 5 years of daily bars; missing stocks retried', `${tm.download ?? '–'} s, network-bound`],
+    ['Download', 'One threaded batch request to Yahoo Finance for all daily bars since 1990 (data starts in 1996); missing stocks retried', `${tm.download ?? '–'} s, network-bound`],
     ['NSE verification', '8 official NSE files fetched in parallel; one pass per stock fills missing bars and checks the newest close', `${tm.nse ?? '–'} s`],
     ['Indicators', 'EMA 20/50/200, Wilder RSI(14) and ATR(14) as vectorised exponential smoothing (pandas)', 'O(n) per stock'],
     ['Setup detection', 'Each rule is a boolean vector over all bars; a setup is the AND of its rules', 'O(n) per stock'],
     ['Backtest', 'Only past signal bars, non-overlapping trades, one shared exit function for stop, target and time exit', 'O(signals × 20)'],
     ['Monte Carlo', '10,000 × 20 bootstrap in one NumPy array; exits found with vectorised argmax, no Python loops', 'a few ms per setup'],
     ['News', 'Google News searches run 8 at a time; relevance filter, word-list tone and event tags', `${tm.news ?? '–'} s`],
-    ['Top 5', 'Eight fixed fundamental checks on cached yearly figures (refreshed weekly), then ranking by simulated result; each day saved for 365 days', 'O(matches)'],
-    ['Past picks', 'Each recorded pick graded once on the bars after it, rescaled so later splits cannot break it; the year before launch replayed with the same rules', 'O(picks × 20)'],
+    ['Top 5', 'Eight fixed fundamental checks on cached yearly figures (refreshed weekly), then ranking by simulated result; at most 5 a day, every day kept', 'O(matches)'],
+    ['Past picks', 'Each recorded pick graded once on the bars after it, rescaled so later splits cannot break it; every day since 1 Jan 1990 replayed with the same rules, top 5 a day by simulated result (2,000 paths)', 'O(picks × 20)'],
     ['Long term', '5-year growth, years up, worst fall and swings per stock; the screen re-run as of 1 and 2 years ago and graded on what followed', 'O(n) per stock'],
     ['Your browser', 'The same simulation in JavaScript, run in a background worker so the page never freezes, with seeded random numbers so a trade always shows the same odds', `<button class="btn small" type="button" id="bench">Measure on this device</button> <span id="bench-out" class="muted"></span>`],
   ];
@@ -1755,6 +1799,8 @@ $('#t-amount').addEventListener('change', (e) => {
   renderTrack();
 });
 $('#t-csv').addEventListener('click', exportLog);
+$('#t-date-table').addEventListener('click', toggleWhy);
+$('#v-picks').addEventListener('click', toggleWhy);
 $('#t-more').addEventListener('click', () => { st.track.all = !st.track.all; renderTrackTable(); });
 $('#l-more').addEventListener('click', () => { st.long.all = !st.long.all; loadExtra('longterm').then(renderLongTable); });
 

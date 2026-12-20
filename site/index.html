@@ -324,9 +324,9 @@
       <label>Money in each pick <span class="rupee-in">₹<input type="number" id="t-amount" min="1000" max="10000000" step="1000" inputmode="numeric"></span></label>
     </div>
 
-    <div class="section-head"><h2>Look up a date</h2><button class="btn" type="button" id="t-csv"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> 365-day log (CSV)</button></div>
+    <div class="section-head"><h2>Look up a date</h2><button class="btn" type="button" id="t-csv"><svg class="ic" aria-hidden="true"><use href="#i-download"/></svg> Full log (CSV)</button></div>
     <div class="card lookup">
-      <div class="lookup-pick"><span>Picks shown on</span><div class="datepick" id="t-date"></div></div>
+      <div class="lookup-pick"><div class="datepick" id="t-date"></div></div>
       <p class="small muted" id="t-date-note"></p>
       <div class="kpis" id="t-date-kpis"></div>
       <div class="tbl"><div class="tbl-in">
@@ -365,8 +365,8 @@
     <p class="small muted">A pick shown on the latest trading day has no result until the next day's prices are in.</p>
     <p class="more"><button class="btn" type="button" id="t-more" hidden></button></p>
 
-    <div class="section-head replay-head"><h2>The same rules, replayed over the year before launch <small id="r-range"></small></h2></div>
-    <p class="muted">The site went live on <span id="r-live"></span>, so the live list is short. The rules are fixed and use only prices up to each day, so they were run again on every trading day of the year before, with one position per stock and setup at a time, and graded the same way. This shows how the rules behave over hundreds of picks. It is a replay, not picks anyone saw at the time.</p>
+    <div class="section-head replay-head"><h2>The same rules, replayed since 1 Jan 1990 <small id="r-range"></small></h2></div>
+    <p class="muted">The live daily top 5 began on <span id="r-live"></span>, so the live list is short. The rules are fixed and use only prices up to each day, so they were run again on every trading day since 1 Jan 1990 (free NSE price data starts in 1996, so the first picks are from late 1996): each day's matches with a positive simulated result, best first, at most 5 a day (some days have none), graded the same way. Fundamentals and headlines are not applied, because there is no free record of them as they stood each day. The list is today's Nifty 750, so companies that fell out of the index since then are missing, which flatters the result, and prices from the 1990s are less reliable. It is a replay, not picks anyone saw at the time.</p>
     <div class="kpis" id="r-kpis"></div>
     <div class="replay-grid">
       <div class="card">
@@ -389,15 +389,23 @@
       <p><b>Picks against Nifty 50.</b> Choose a day. The chart puts equal money into each stock picked that day at that day's closing price, holds all of them to the latest close, and plots the combined return for every trading day in between, next to the same money in Nifty 50. Stop losses and targets are ignored here, so this shows the plain buy-and-hold result. Educational information, not advice.</p>
     </div>
     <div class="lookup">
-      <div class="lookup-pick"><span>Picks of</span><div class="datepick" id="v-date"></div></div>
+      <div class="lookup-pick"><div class="datepick" id="v-date"></div></div>
       <p class="small muted" id="v-note"></p>
       <div class="kpis" id="v-kpis"></div>
     </div>
     <div class="card">
-      <p class="legend"><span><i style="background:var(--accent)"></i><b>Picks combined</b></span><span><i style="background:var(--muted)"></i><b>Nifty 50</b></span></p>
+      <p class="legend"><span><i style="background:var(--accent)"></i><b>Picks combined</b></span><span><i style="background:var(--muted)"></i><b id="v-bench-name">Nifty 50</b></span></p>
       <div class="chart" id="v-chart"></div>
     </div>
-    <p class="small muted">Days before the site went live show the setups the same fixed rules would have listed (replayed). Days before the daily top 5 started show every setup listed. Stock prices include dividends and Nifty 50 does not, which slightly favours the picks. Covers the last 365 days. Past results do not guarantee future returns.</p>
+    <div class="tbl">
+      <div class="tbl-in">
+      <table class="data cards" id="v-picks">
+        <thead><tr><th>Stock</th><th class="n">Bought at</th><th class="n">Held to today</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      </div>
+    </div>
+    <p class="small muted">Covers every trading day since 1 Jan 1990 (free NSE price data starts in 1996), at most 5 picks a day. Nifty 50 data on Yahoo starts on 17 Sep 2007; before that the Sensex (from 1 Jul 1997) stands in, rescaled to meet Nifty. Days before the live top 5 began are replayed: the same fixed rules on prices up to that day, without the fundamentals and headline checks, on today's Nifty 750 list (companies that left the index are missing, which flatters the picks). Stock prices include dividends and Nifty 50 does not, which also slightly favours the picks. Past results do not guarantee future returns.</p>
   </section>
 
   <section id="long" role="tabpanel" aria-labelledby="tab-long" hidden>
@@ -449,7 +457,7 @@
     <section id="g-how" aria-labelledby="g-how-h">
       <h2 id="g-how-h">How it works</h2>
       <div class="flow" role="list">
-        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><b>Yahoo Finance</b><span>5 years of daily prices for the Nifty 750, adjusted for splits and dividends.</span></div>
+        <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-db"/></svg><b>Yahoo Finance</b><span>Every daily price since 1996 for the Nifty 750, adjusted for splits and dividends.</span></div>
         <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
         <div class="node" role="listitem"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg><b>NSE official files</b><span>The latest days are checked against NSE's bhavcopy; missing or wrong bars are replaced with NSE's.</span></div>
         <svg class="ic arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
