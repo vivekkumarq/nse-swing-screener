@@ -111,7 +111,6 @@
       <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" tabindex="-1" data-tab="check"><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg><span class="full">Check a trade</span><span class="short">Simulate</span></button>
       <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span class="full">Past picks</span><span class="short">Past</span></button>
       <button role="tab" id="tab-compare" aria-controls="compare" aria-selected="false" tabindex="-1" data-tab="compare"><svg class="ic" aria-hidden="true"><use href="#i-trend"/></svg><span class="full">Returns vs Nifty</span><span class="short">Returns</span></button>
-      <button role="tab" id="tab-ipo" aria-controls="ipo" aria-selected="false" tabindex="-1" data-tab="ipo"><svg class="ic" aria-hidden="true"><use href="#i-sparkles"/></svg><span>IPOs</span></button>
       <button role="tab" id="tab-guide" aria-controls="guide" aria-selected="false" tabindex="-1" data-tab="guide"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Guide</span></button>
     </nav>
     <div class="side-watch">
@@ -407,33 +406,6 @@
       </div>
     </div>
     <p class="small muted">Covers every trading day since 1 Jan 1990 (free NSE price data starts in 1996), at most 5 picks a day. Nifty 50 data on Yahoo starts on 17 Sep 2007; before that the Sensex (from 1 Jul 1997) stands in, rescaled to meet Nifty. Days before the live top 5 began are replayed: the same fixed rules on prices up to that day, without the fundamentals and headline checks, on today's Nifty 750 list (companies that left the index are missing, which flatters the picks). Stock prices include dividends and Nifty 50 does not, which also slightly favours the picks. Past results do not guarantee future returns.</p>
-  </section>
-
-  <section id="ipo" role="tabpanel" aria-labelledby="tab-ipo" hidden>
-    <div class="card long-intro">
-      <p><b>IPO allotment is a lottery.</b> When the retail part of an issue is oversubscribed, SEBI's rule gives as many applicants as possible one lot each, chosen at random. So the chance for one application is roughly 1 in the number of times retail was subscribed. Bidding for more lots does not help; applying from more PANs in the family does. The list below ranks the open issues by that chance. It says nothing about whether an IPO is a good investment. Educational information, not advice.</p>
-    </div>
-    <div id="ipo-off" class="card">
-      <p><b>The live IPO list is not switched on yet.</b> It needs a data feed key. Until then, use the calculator below with the subscription figures from your broker's app or the exchange website.</p>
-    </div>
-    <div id="ipo-live" hidden>
-      <p class="small muted" id="ipo-asof"></p>
-      <div class="kpis" id="ipo-kpis"></div>
-      <div class="section-head"><h2>Open now, best chance first</h2></div>
-      <div class="ipo-grid" id="ipo-list"></div>
-      <div class="section-head"><h2>Upcoming</h2></div>
-      <div class="tbl"><div class="tbl-in">
-        <table class="data cards" id="ipo-upcoming"><thead><tr><th>IPO</th><th>Opens</th><th>Price band</th><th class="n">Lot</th></tr></thead><tbody></tbody></table>
-      </div></div>
-      <p class="small">IPO data by <a href="https://www.ipoguru.in/" target="_blank" rel="noopener">IPO Guru</a>. Subscription figures come from the exchanges; the grey market premium is unofficial, unregulated and often wrong.</p>
-    </div>
-    <div class="section-head"><h2>Allotment chance calculator</h2></div>
-    <form class="card ipo-calc" id="ipo-calc" onsubmit="return false">
-      <label>Times subscribed (your category, e.g. retail)<input id="ipo-times" type="number" min="0" step="0.01" inputmode="decimal" value="10"></label>
-      <label>PANs applying in your family<input id="ipo-pans" type="number" min="1" max="20" step="1" inputmode="numeric" value="1"></label>
-      <p id="ipo-result" aria-live="polite"></p>
-    </form>
-    <p class="small muted">The estimate is a floor: many applicants bid for more than one lot, so there are fewer applications than lots applied for, and the real chance is a little higher. Applications rejected for bank or UPI errors also raise everyone else's chance. NII figures here are for the whole NII category; the small-NII (₹2–10 lakh) part can differ.</p>
   </section>
 
   <section id="long" role="tabpanel" aria-labelledby="tab-long" hidden>
@@ -746,7 +718,7 @@
     </header>
     <dl class="keys">
       <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search stocks and actions</dd>
-      <dt><kbd>1</kbd> – <kbd>8</kbd></dt><dd>Switch sections</dd>
+      <dt><kbd>1</kbd> – <kbd>7</kbd></dt><dd>Switch sections</dd>
       <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next / previous setup</dd>
       <dt><kbd>W</kbd></dt><dd>Add or remove the open setup from your watchlist</dd>
       <dt><kbd>V</kbd></dt><dd>Cards or table view</dd>

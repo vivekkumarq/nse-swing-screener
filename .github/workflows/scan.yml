@@ -41,13 +41,11 @@ jobs:
           cache: pip
       - run: pip install -r requirements.txt playwright
       - name: Unit checks
-        run: python test_scan.py && python test_fundamentals.py && python test_ipo.py && python test_freshness.py && node test_sim.js
+        run: python test_scan.py && python test_fundamentals.py && python test_freshness.py && node test_sim.js
       - name: Version the site code by its content (changes only when the code changes, not with each day's data)
         run: echo "APP_VERSION=$(python -c 'import freshness; print(freshness.code_version())')" >> "$GITHUB_ENV"
       - name: Scan the Nifty 750
         run: python scan.py
-        env:
-          IPO_API_KEY: ${{ secrets.IPO_API_KEY }}  # optional: without it the IPO tab shows its calculator only
       - name: Stamp the code version into the page, so browsers never mix old code with new data
         run: sed -i "s/__BUILD__/${APP_VERSION}/g" site/index.html
       - name: Browser checks of the built site (desktop and phone)

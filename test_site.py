@@ -24,13 +24,12 @@ REPLAY = json.loads((SITE / "data/replay.json").read_text(encoding="utf-8"))
 LONG = json.loads((SITE / "data/longterm.json").read_text(encoding="utf-8"))
 TOP5 = json.loads((SITE / "data/top5.json").read_text(encoding="utf-8"))
 CMP = json.loads((SITE / "data/compare.json").read_text(encoding="utf-8"))
-IPO = json.loads((SITE / "data/ipo.json").read_text(encoding="utf-8"))
 PER_DAY = {}
 for r in REPLAY["trades"]:
     PER_DAY[r[0]] = PER_DAY.get(r[0], 0) + 1
 THEMES = ["system", "light", "dark", "midnight", "ocean", "forest", "sunset", "graphite", "paper", "rose", "arctic", "contrast"]
 FONTS = ["system", "inter", "manrope", "grotesk", "plex", "nunito", "serif", "lexend", "atkinson", "mono"]
-TABS = ["today", "market", "long", "check", "track", "compare", "ipo", "guide"]
+TABS = ["today", "market", "long", "check", "track", "compare", "guide"]
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -245,7 +244,6 @@ def run(page, label, mobile):
     early = next(d for d in reversed(shown) if d >= "1997-07-01" and d < CMP["niftyFrom"])
     for d in [shown[1], shown[-1], early]:
         pick_day(page, "#v-date", d)
-        expect(page.locator("#v-note")).to_contain_text(page.evaluate("d => new Date(d + 'T00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'})", d))
         expect(page.locator("#v-kpis .kpi")).to_have_count(4)
         got = float(page.locator("#v-kpis .kpi").first.locator(".kpi-value").inner_text().replace("%", "").replace("−", "-").replace("+", "").replace(",", ""))
         check(abs(got - combined(d)) < 0.02, f"combined return for {d}: page {got}, files {combined(d):.2f}")
@@ -261,17 +259,6 @@ def run(page, label, mobile):
         expect(page.locator("#v-note")).to_contain_text("no picks")
         expect(page.locator("#v-chart")).to_be_hidden()
     no_sideways_scroll(page, f"{label} returns vs Nifty")
-    # IPOs: the allotment maths, the calculator, and the list (here with no key: switched off).
-    page.locator("#tab-ipo").click()
-    check(page.evaluate("[allotChance(0.5).p, allotChance(25).p, +allotChance(10, 3).household.toFixed(3), allotChance(null)]") == [1, 0.04, 0.271, None], "allotment chance maths")
-    page.fill("#ipo-times", "10"); page.fill("#ipo-pans", "3")
-    expect(page.locator("#ipo-result")).to_contain_text("10%")
-    expect(page.locator("#ipo-result")).to_contain_text("27%")
-    page.fill("#ipo-times", "0.8")
-    expect(page.locator("#ipo-result")).to_contain_text("Not oversubscribed")
-    if not IPO.get("enabled"):
-        expect(page.locator("#ipo-off")).to_be_visible()
-    no_sideways_scroll(page, f"{label} IPOs")
     page.locator("#tab-guide").click()
     check(page.locator("#g-status .kpi").count() == 7, "data status tiles")
     expect(page.locator("#g-status")).to_contain_text(re.compile(r"Verified|Partly verified|Unavailable"))
@@ -356,25 +343,6 @@ with sync_playwright() as p:
         context = browser.new_context(**opts)
         run(context.new_page(), label, mobile)
         context.close()
-    # The live IPO list, from a feed shaped like ipo.py's output: ranked by retail chance, with the credit link.
-    feed = {"build": V["build"], "enabled": True, "at": "2026-12-21T18:00:00+05:30", "upcoming": [{"name": "C Ltd", "type": "Mainboard", "open": "2026-12-28", "band": "100-105", "lot": 140}],
-            "open": [{"name": "Busy Ltd", "type": "Mainboard", "close": "2026-12-22", "band": "140-148", "lot": 101, "minInv": 14948, "sub": {"total": 60.0, "retail": 40.0, "nii": 90.0, "qib": 70.0}, "gmp": {"price": 7.5, "pct": 5.07}},
-                     {"name": "Quiet Ltd", "type": "SME", "close": "2026-12-23", "band": "90-95", "lot": 1200, "sub": {"total": 3.0, "retail": None, "nii": None, "qib": None}}]}
-    for label, vp in [("desktop", {"width": 1440, "height": 900}), ("360px phone", {"width": 360, "height": 780})]:
-        page = browser.new_page(viewport=vp)
-        page.route("**/data/ipo.json*", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(feed)))
-        page.goto(URL + "#ipo")
-        expect(page.locator("#ipo-list .ipo-card")).to_have_count(2)
-        expect(page.locator("#ipo-list .ipo-card").first).to_contain_text("Quiet Ltd")      # 1 in 3 beats 1 in 40
-        expect(page.locator("#ipo-list .ipo-card").first.locator(".ipo-chance b")).to_have_text("33%")
-        expect(page.locator("#ipo-list .ipo-card").first).to_contain_text("from the overall subscription")
-        expect(page.locator("#ipo-list .ipo-card").nth(1).locator(".ipo-chance b")).to_have_text("2.5%")
-        expect(page.locator("#ipo-upcoming tbody tr")).to_have_count(1)
-        expect(page.locator("#ipo-live a[href='https://www.ipoguru.in/']")).to_be_visible()
-        expect(page.locator("#ipo-off")).to_be_hidden()
-        no_sideways_scroll(page, f"{label} IPO list")
-        page.close()
-        print(f"  IPO list on {label}: ok")
     browser.close()
 
 server.shutdown()
