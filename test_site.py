@@ -40,6 +40,20 @@ URL = f"http://127.0.0.1:{server.server_port}/"
 passed = 0
 
 
+def pick_day(page, root, d):
+    """Choose a day in a calendar picker: open it, page through months to the day's month, click the day."""
+    if page.locator(f"{root} .cal").is_hidden():
+        page.locator(f"{root} .cal-toggle").click()
+    for _ in range(30):
+        ym = page.locator(f"{root} .cal").get_attribute("data-ym")
+        if ym == d[:7]:
+            break
+        page.locator(f"{root} [data-month='{-1 if d[:7] < ym else 1}']").click()
+    page.locator(f"{root} [data-day='{d}']").click()
+    expect(page.locator(f"{root} .cal")).to_be_hidden()
+    expect(page.locator(f"{root} [aria-expanded=false]")).to_have_count(1)
+
+
 def check(cond, what):
     global passed
     if not cond:
@@ -171,13 +185,17 @@ def run(page, label, mobile):
     page.locator("#tab-track").click()
     # Look up a date: the newest day, then each logged top-5 day lists exactly its picks.
     dates = sorted({p["date"] for p in TOP5["picks"]} | {t["date"] for t in T["trades"]}, reverse=True)
-    expect(page.locator("#t-date option")).to_have_count(len(dates))
+    page.locator("#t-date .cal-toggle").click()
+    expect(page.locator("#t-date .cal-day")).to_have_count(sum(d[:7] == dates[0][:7] for d in dates))
+    expect(page.locator("#t-date .cal-day[aria-pressed=true]")).to_have_attribute("data-day", dates[0])
+    page.keyboard.press("Escape")
+    expect(page.locator("#t-date .cal")).to_be_hidden()
     for d in sorted({p["date"] for p in TOP5["picks"]})[-2:]:
-        page.select_option("#t-date", d)
+        pick_day(page, "#t-date", d)
         expect(page.locator("#t-date-table tbody tr")).to_have_count(sum(p["date"] == d for p in TOP5["picks"]))
     if T["trades"]:
         d = T["trades"][-1]["date"]
-        page.select_option("#t-date", d)
+        pick_day(page, "#t-date", d)
         expect(page.locator("#t-date-table tbody tr")).to_have_count(sum(t["date"] == d for t in T["trades"]) if d not in {p["date"] for p in TOP5["picks"]} else sum(p["date"] == d for p in TOP5["picks"]))
     with page.expect_download() as dl:
         page.locator("#t-csv").click()
@@ -198,9 +216,19 @@ def run(page, label, mobile):
     no_sideways_scroll(page, f"{label} past picks")
     # Returns vs Nifty: one option per pick day, the chart, and the combined return of the chosen day.
     page.locator("#tab-compare").click()
-    expect(page.locator("#v-date option")).to_have_count(len(CMP["picks"]))
-    for d in [max(CMP["picks"]), min(CMP["picks"])]:
-        page.select_option("#v-date", d)
+    cdays = sorted(CMP["picks"], reverse=True)
+    page.locator("#v-date .cal-toggle").click()
+    expect(page.locator("#v-date .cal-day")).to_have_count(sum(d[:7] == cdays[0][:7] for d in cdays))
+    page.mouse.click(5, 5)                                              # a click outside closes it
+    expect(page.locator("#v-date .cal")).to_be_hidden()
+    page.locator("#v-date [data-step='1']").click()                     # one pick day earlier
+    expect(page.locator("#v-date .cal-toggle")).to_contain_text(page.evaluate("d => new Date(d + 'T00:00').toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric'})", cdays[1]))
+    for d in [cdays[0], cdays[-1]]:
+        pick_day(page, "#v-date", d)
+        if page.viewport_size["width"] < 700:
+            page.locator("#v-date .cal-toggle").click()
+            no_sideways_scroll(page, f"{label} open calendar")
+            page.keyboard.press("Escape")
         P = CMP["picks"][d]
         expect(page.locator("#v-kpis .kpi")).to_have_count(4)
         expect(page.locator("#v-kpis .kpi").first.locator(".kpi-value")).to_contain_text(f"{abs(P['p'][-1]):.2f}")

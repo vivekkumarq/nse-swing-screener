@@ -1215,9 +1215,9 @@ async function renderLookup() {
   const cutoff = new Date(Date.parse(S.barDate) - (S.rules.logDays || 365) * 864e5).toISOString().slice(0, 10);
   const topDays = new Set(L.picks.map((t) => t.date));
   const dates = [...new Set([...L.picks.map((t) => t.date), ...T.trades.map((t) => t.date)])].filter((d) => d >= cutoff).sort().reverse();
-  const sel = $('#t-date');
   if (!dates.includes(st.track.date)) st.track.date = dates[0];
-  sel.innerHTML = dates.map((d) => `<option value="${d}"${d === st.track.date ? ' selected' : ''}>${fmtDay(d)}${topDays.has(d) ? ' · top 5' : ' · all setups'}</option>`).join('');
+  datePicker($('#t-date'), dates, st.track.date, (x) => (topDays.has(x) ? { cls: 'top5', text: 'top 5' } : { cls: 'recorded', text: 'all setups' }),
+    (x) => { st.track.date = x; renderLookup(); });
   const d = st.track.date, top = topDays.has(d), amount = st.track.amount;
   const rows = top ? L.picks.filter((t) => t.date === d).sort((a, b) => a.rank - b.rank) : T.trades.filter((t) => t.date === d);
   const first = [...topDays].sort()[0];
@@ -1252,6 +1252,69 @@ async function exportLog() {
     round2((1 - t.stop / t.entry) * 100), round2((t.target / t.entry - 1) * 100), t.fund, t.now, t.nowRet, word[t.outcome], t.outcome === 'open' ? '' : t.exit, t.how || ''])]);
 }
 
+/* ---------- calendar date picker: a month grid where only days with picks can be chosen ---------- */
+// dates: newest first. describe(date) -> { cls, text }. onPick(date) is called with the chosen day.
+function datePicker(root, dates, value, describe, onPick) {
+  const cal = root._cal ||= { open: false, month: null };
+  if (!dates.length) { root.innerHTML = '<span class="muted">No pick days yet.</span>'; return; }
+  const has = new Set(dates), at = dates.indexOf(value), lo = dates.at(-1).slice(0, 7), hi = dates[0].slice(0, 7);
+  if (!cal.month) cal.month = (value || dates[0]).slice(0, 7);
+  const [y, m] = cal.month.split('-').map(Number), first = new Date(Date.UTC(y, m - 1, 1));
+  const len = new Date(Date.UTC(y, m, 0)).getUTCDate(), lead = (first.getUTCDay() + 6) % 7;
+  const title = first.toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const days = Array.from({ length: len }, (_, j) => {
+    const d = `${cal.month}-${String(j + 1).padStart(2, '0')}`;
+    if (!has.has(d)) return `<span class="cal-off">${j + 1}</span>`;
+    const w = describe(d);
+    return `<button type="button" class="cal-day ${w.cls}" data-day="${d}" aria-pressed="${d === value}" aria-label="${fmtDay(d)}, ${esc(w.text)}" title="${esc(w.text)}">${j + 1}</button>`;
+  });
+  const kinds = [...new Map(dates.map((d) => { const w = describe(d); return [w.cls, w.text.split(',')[0]]; }))];
+  root.innerHTML = `
+    <button type="button" class="btn cal-step" data-step="1" aria-label="Earlier pick day"${at >= dates.length - 1 ? ' disabled' : ''}>‹</button>
+    <button type="button" class="btn cal-toggle" aria-haspopup="dialog" aria-expanded="${cal.open}">${icon('cal')}<span>${value ? `${fmtDay(value)} · ${esc(describe(value).text)}` : 'Choose a day'}</span></button>
+    <button type="button" class="btn cal-step" data-step="-1" aria-label="Later pick day"${at <= 0 ? ' disabled' : ''}>›</button>
+    <div class="cal" role="dialog" aria-label="Choose a pick day" data-ym="${cal.month}"${cal.open ? '' : ' hidden'}>
+      <div class="cal-head">
+        <button type="button" class="btn cal-nav" data-month="-1" aria-label="Previous month"${cal.month <= lo ? ' disabled' : ''}>‹</button>
+        <b>${title}</b>
+        <button type="button" class="btn cal-nav" data-month="1" aria-label="Next month"${cal.month >= hi ? ' disabled' : ''}>›</button>
+      </div>
+      <div class="cal-grid">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w) => `<span class="cal-wd">${w}</span>`).join('')}${'<span></span>'.repeat(lead)}${days.join('')}</div>
+      <div class="cal-foot">
+        <span class="cal-keys">${kinds.map(([c, t]) => `<span><i class="cal-dot ${c}"></i>${esc(t)}</span>`).join('')}</span>
+        <span><button type="button" class="link" data-jump="${dates.at(-1)}">Oldest</button> · <button type="button" class="link" data-jump="${dates[0]}">Latest</button></span>
+      </div>
+    </div>`;
+  if (cal.focus) { root.querySelector(cal.focus)?.focus(); cal.focus = null; }
+  const rerender = () => datePicker(root, dates, value, describe, onPick);
+  root.onclick = (e) => {
+    e.stopPropagation(); // the page's outside-click handler would close the calendar on a month change
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    if (b.dataset.day || b.dataset.jump || b.dataset.step) {
+      const d = b.dataset.day || b.dataset.jump || dates[at + +b.dataset.step];
+      Object.assign(cal, { open: b.dataset.step ? cal.open : false, month: d.slice(0, 7) });
+      cal.focus = b.dataset.step && document.activeElement === b ? `[data-step="${b.dataset.step}"]` : b.dataset.step ? null : '.cal-toggle';
+      onPick(d); // the tab re-renders, which calls datePicker again and restores the focus
+    } else if (b.dataset.month) {
+      const t = new Date(Date.UTC(y, m - 1 + +b.dataset.month, 1));
+      cal.month = t.toISOString().slice(0, 7);
+      rerender();
+      (root.querySelector(`[data-month="${b.dataset.month}"]:not([disabled])`) || root.querySelector('[data-month]:not([disabled])'))?.focus();
+    } else if (b.classList.contains('cal-toggle')) {
+      Object.assign(cal, { open: !cal.open, month: (value || dates[0]).slice(0, 7) });
+      rerender();
+      if (cal.open) root.querySelector('.cal-day[aria-pressed="true"]')?.focus();
+    }
+  };
+  root.onkeydown = (e) => {
+    if (e.key === 'Escape' && cal.open) { e.stopPropagation(); cal.open = false; rerender(); root.querySelector('.cal-toggle').focus(); }
+  };
+}
+document.addEventListener('click', () => {
+  for (const r of $$('.datepick')) if (r._cal?.open) { r._cal.open = false; r.querySelector('.cal').hidden = true; r.querySelector('.cal-toggle').setAttribute('aria-expanded', 'false'); }
+});
+
 /* ---------- returns vs Nifty: one day's picks held to today, next to Nifty 50 ---------- */
 const COMPARE_KIND = { top5: 'top 5', recorded: 'all setups', replay: 'replayed' };
 async function renderCompare() {
@@ -1260,7 +1323,8 @@ async function renderCompare() {
   const dates = Object.keys(C.picks).sort().reverse();
   if (!dates.includes(st.compare.date)) st.compare.date = dates[0];
   const d = st.compare.date, P = C.picks[d];
-  $('#v-date').innerHTML = dates.map((x) => `<option value="${x}"${x === d ? ' selected' : ''}>${fmtDay(x)} · ${COMPARE_KIND[C.picks[x].kind]} (${C.picks[x].syms.length})</option>`).join('');
+  datePicker($('#v-date'), dates, d, (x) => ({ cls: C.picks[x].kind, text: `${COMPARE_KIND[C.picks[x].kind]}, ${plural(C.picks[x].syms.length, 'stock')}` }),
+    (x) => { st.compare.date = x; renderCompare(); });
   if (!P) { $('#v-note').textContent = 'No picks recorded yet.'; $('#v-kpis').innerHTML = ''; $('#v-chart').closest('.card').hidden = true; return; }
   const i0 = C.days.indexOf(d), days = C.days.slice(i0);
   const nifty = C.nifty.slice(i0).map((v) => round2((v / C.nifty[i0] - 1) * 100));
@@ -1690,9 +1754,7 @@ $('#t-amount').addEventListener('change', (e) => {
   localStorage.setItem('pickAmount', String(st.track.amount));
   renderTrack();
 });
-$('#t-date').addEventListener('change', (e) => { st.track.date = e.target.value; renderLookup(); });
 $('#t-csv').addEventListener('click', exportLog);
-$('#v-date').addEventListener('change', (e) => { st.compare.date = e.target.value; renderCompare(); });
 $('#t-more').addEventListener('click', () => { st.track.all = !st.track.all; renderTrackTable(); });
 $('#l-more').addEventListener('click', () => { st.long.all = !st.long.all; loadExtra('longterm').then(renderLongTable); });
 
