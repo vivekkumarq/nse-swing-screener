@@ -54,9 +54,9 @@ const hexA = (hex, a) => {
 const load = (p) => fetch(p).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${p.split('?')[0]} (${r.status})`))));
 const OUTCOME = { target: 'Target', stop: 'Invalidated', time: 'Time exit', open: 'Open' };
 const PERIOD = { d1: '1 day', w1: '1 week', m1: '1 month', y1: '1 year' };
-const TABS = ['today', 'market', 'long', 'check', 'track', 'compare', 'guide'];
-const TAB_NAME = { today: "Today's setups", market: 'Market', long: 'Long term', check: 'Check a trade', track: 'Past picks', compare: 'Returns vs Nifty', guide: 'Guide' };
-const TAB_ICON = { today: 'today', market: 'market', long: 'trend', check: 'flask', track: 'check', compare: 'trend', guide: 'book' };
+const TABS = ['today', 'market', 'long', 'check', 'track', 'compare', 'ipo', 'guide'];
+const TAB_NAME = { today: "Today's setups", market: 'Market', long: 'Long term', check: 'Check a trade', track: 'Past picks', compare: 'Returns vs Nifty', ipo: 'IPOs', guide: 'Guide' };
+const TAB_ICON = { today: 'today', market: 'market', long: 'trend', check: 'flask', track: 'check', compare: 'trend', ipo: 'sparkles', guide: 'book' };
 const PAGE_BUILD = document.querySelector('meta[name="build"]')?.content || '__BUILD__';
 
 let S, M, T; // setups.json, market.json, track.json
@@ -1396,6 +1396,62 @@ async function renderCompare() {
   });
 }
 
+/* ---------- IPOs: what is open, and the chance of an allotment ---------- */
+// SEBI's rule for an oversubscribed retail (or SME individual, or NII) category: as many applicants as possible
+// get the minimum lot, chosen by lottery, so the chance per application = lots on offer / valid applications.
+// From the subscription multiple alone that is at least 1 / times (applicants who bid for more lots only make the
+// real figure higher). Not oversubscribed: everyone gets what they bid. Several PANs: 1 - (1 - p)^n.
+function allotChance(times, pans = 1) {
+  if (times == null || !(times >= 0)) return null;
+  const p = times <= 1 ? 1 : 1 / times;
+  return { p, household: 1 - (1 - p) ** Math.max(1, pans), oneIn: times <= 1 ? 1 : Math.round(times) };
+}
+const chanceText = (c) => (!c ? '–' : c.p >= 1 ? '100%' : `${c.p < 0.1 ? (c.p * 100).toFixed(1) : Math.round(c.p * 100)}%`);
+async function renderIpo() {
+  let I;
+  try { I = await loadExtra('ipo'); } catch (e) { I = { enabled: false }; }
+  const open = (I.open || []).map((x) => ({ ...x, retail: allotChance(x.sub?.retail ?? x.sub?.total), nii: allotChance(x.sub?.nii) }))
+    .sort((a, b) => (b.retail?.p ?? -1) - (a.retail?.p ?? -1));
+  $('#ipo-off').hidden = !!I.enabled;
+  $('#ipo-live').hidden = !I.enabled;
+  if (I.enabled) {
+    $('#ipo-asof').textContent = I.at ? `Updated ${ist(I.at, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} IST${I.error ? ' (the last refresh failed, so this is the previous copy)' : ''}. Subscription keeps rising until the issue closes, usually most on the last day, so chances shown for an issue still open will fall.` : '';
+    $('#ipo-kpis').innerHTML = [
+      kpi('Open now', num(open.length), `${open.filter((x) => x.type === 'SME').length} SME · ${open.filter((x) => x.type !== 'SME').length} mainboard`, '', 'sparkles'),
+      kpi('Best retail chance', open[0]?.retail ? chanceText(open[0].retail) : '–', open[0] ? esc(open[0].name) : 'no open IPO', '', 'check'),
+      kpi('Upcoming', num((I.upcoming || []).length), 'dates announced or expected', '', 'clock'),
+    ].join('');
+    $('#ipo-list').innerHTML = open.length ? open.map((x, k) => {
+      const s = x.sub || {}, rt = s.retail ?? s.total;
+      return `<article class="card ipo-card">
+        <header><span class="top-tag">#${k + 1}</span><div><h3>${esc(x.name)}</h3><small>${esc(x.type || '')}${x.sector ? ` · ${esc(x.sector)}` : ''} · closes ${x.close ? fmtDay(x.close) : '–'}${x.allot ? ` · allotment ${fmtDay(x.allot)}` : ''}</small></div></header>
+        <div class="ipo-chance"><b class="${x.retail?.p >= 0.5 ? 'pos' : x.retail?.p >= 0.1 ? '' : 'neg'}">${chanceText(x.retail)}</b><span>chance of allotment for one ${x.type === 'SME' ? 'individual' : 'retail'} application${x.retail && x.retail.p < 1 ? `, about 1 in ${num(x.retail.oneIn)}` : ''}${s.retail == null && s.total != null ? ' (from the overall subscription; the retail figure was not available)' : ''}</span></div>
+        <dl class="ipo-facts">
+          <div><dt>Price band</dt><dd>₹${esc(x.band || '–')}</dd></div>
+          <div><dt>Lot</dt><dd>${x.lot ? `${num(x.lot)} shares` : '–'}${x.minInv ? ` · ₹${inr(x.minInv, 0)}` : ''}</dd></div>
+          <div><dt>Subscribed</dt><dd>${s.total != null ? `${s.total}× overall` : '–'}${rt != null && s.retail != null ? ` · retail ${s.retail}×` : ''}${s.nii != null ? ` · NII ${s.nii}×` : ''}${s.qib != null ? ` · QIB ${s.qib}×` : ''}</dd></div>
+          <div><dt>Family of 3 PANs</dt><dd>${x.retail ? chanceText({ p: allotChance(rt, 3).household }) : '–'} that at least one gets a lot</dd></div>
+          <div><dt>NII (above ₹2 lakh)</dt><dd>${x.nii ? `${chanceText(x.nii)} at the minimum NII bid` : '–'}</dd></div>
+          <div><dt>Grey market premium</dt><dd>${x.gmp ? `₹${x.gmp.price} (${x.gmp.pct}%) · unofficial and unregulated` : '–'}</dd></div>
+        </dl>
+        ${x.url ? `<p class="small"><a href="${esc(x.url)}" target="_blank" rel="noopener">Details on IPO Guru</a></p>` : ''}
+      </article>`;
+    }).join('') : '<p class="empty">No IPO is open for bidding right now.</p>';
+    $('#ipo-upcoming tbody').innerHTML = (I.upcoming || []).map((x) => `<tr><td data-label="IPO"><strong>${esc(x.name)}</strong><small>${esc(x.type || '')}</small></td>
+      <td data-label="Opens">${x.open ? fmtDay(x.open) : 'to be announced'}</td><td data-label="Price band">${x.band ? `₹${esc(x.band)}` : '–'}</td>
+      <td class="n" data-label="Lot">${x.lot ? num(x.lot) : '–'}</td></tr>`).join('');
+    $('#ipo-upcoming').closest('.tbl').hidden = !(I.upcoming || []).length;
+  }
+  renderIpoCalc();
+}
+function renderIpoCalc() {
+  const times = +$('#ipo-times').value, pans = Math.min(20, Math.max(1, Math.round(+$('#ipo-pans').value || 1)));
+  const c = allotChance(times > 0 ? times : null, pans);
+  $('#ipo-result').innerHTML = !c ? 'Enter how many times the category was subscribed.'
+    : c.p >= 1 ? 'Not oversubscribed: every valid application gets what it bid for.'
+    : `One application: <b>${chanceText(c)}</b> (about 1 in ${num(c.oneIn)}).${pans > 1 ? ` With ${pans} PANs in the family applying: <b>${chanceText({ p: c.household })}</b> that at least one gets a lot.` : ''} Bidding for more lots does not raise a retail applicant's chance.`;
+}
+
 /* ---------- long term: steady compounders, checked against what happened next ---------- */
 async function renderLong() {
   let L;
@@ -1599,6 +1655,7 @@ $('#pal-list').addEventListener('pointermove', (e) => {
 RENDER.track = renderTrack;
 RENDER.long = renderLong;
 RENDER.compare = renderCompare;
+RENDER.ipo = renderIpo;
 RENDER.guide = renderGuide;
 
 /* ---------- watchlist ---------- */
@@ -1799,6 +1856,7 @@ $('#t-amount').addEventListener('change', (e) => {
   renderTrack();
 });
 $('#t-csv').addEventListener('click', exportLog);
+$('#ipo-calc').addEventListener('input', renderIpoCalc);
 $('#t-date-table').addEventListener('click', toggleWhy);
 $('#v-picks').addEventListener('click', toggleWhy);
 $('#t-more').addEventListener('click', () => { st.track.all = !st.track.all; renderTrackTable(); });
@@ -1828,7 +1886,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (drawerOpen && (k === 'j' || k === 'k' || k === 'ArrowDown' || k === 'ArrowUp')) stepDetail(k === 'j' || k === 'ArrowDown' ? 1 : -1);
   else if (drawerOpen && (k === 'w' || k === 'W') && detailSym) toggleWatch(detailSym);
-  else if (k >= '1' && k <= '7') showTab(TABS[+k - 1]);
+  else if (k >= '1' && k <= '8') showTab(TABS[+k - 1]);
   else if (k === '/') { const box = { today: $('#q-today'), market: $('#q-market'), check: field('c-sym') }[currentTab()]; box ? box.focus() : openPalette(); }
   else if (k === 't' || k === 'T') cycle('theme', THEME_ORDER);
   else if (k === 'f' || k === 'F') cycle('font', Object.keys(FONTS));

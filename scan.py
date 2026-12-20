@@ -27,11 +27,13 @@ import numpy as np
 import pandas as pd
 
 import fundamentals as F
+import ipo
 
 ROOT = Path(__file__).parent
 SITE_DATA = ROOT / "site" / "data"
 HISTORY = ROOT / "data" / "history"
 FUNDAMENTALS = ROOT / "data" / "fundamentals.json"
+IPO_CACHE = ROOT / "data" / "ipo.json"
 TOP5_LOG = ROOT / "data" / "top5.json"   # the daily top 5, kept for a rolling 365 days
 UNIVERSE = ROOT / "universe.csv"
 UNIVERSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"
@@ -767,6 +769,12 @@ def main():
         r["fund"] = [f["passed"], f["of"], f["ok"]]
     write_json(SITE_DATA / "longterm.json", {"build": build, **lt})
     write_json(SITE_DATA / "top5.json", {"build": build, "picks": top5})
+    try:
+        ipos = ipo.refresh(IPO_CACHE)
+    except Exception as e:  # never let the IPO tab stop the scan
+        print("ipo failed:", e)
+        ipos = {"enabled": False, "error": str(e)[:200]}
+    write_json(SITE_DATA / "ipo.json", {"build": build, **{k: v for k, v in ipos.items() if k not in ("day", "calls")}})
     # Returns vs Nifty: the page builds each day's curve itself from one close file per stock, all on one
     # shared calendar of trading days, plus the benchmark on that calendar.
     days = calendar[calendar >= (replay_days[0] if len(replay_days) else bar_date)]
