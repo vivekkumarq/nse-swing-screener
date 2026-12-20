@@ -531,6 +531,25 @@ def log_entry(m):
             "stop": m["stop"], "target": m["target"], "fund": f'{m["fund"]["passed"]}/{m["fund"]["of"]}'}
 
 
+def compare_returns(day_picks, frames, nc, since):
+    """Return comparison: for each pick day, the combined return of that day's picks (equal money in each,
+    bought at that day's close and held to the latest close, ignoring stops and targets) next to Nifty 50,
+    on every trading day since. day_picks is {date: (kind, [symbols])}. Days with no usable price are left out."""
+    days = nc.index[nc.index >= since]
+    out = {}
+    for d, (kind, syms) in sorted(day_picks.items()):
+        t = pd.Timestamp(d)
+        if t not in days:
+            continue
+        span = days[days >= t]
+        cols = {s: frames[s + ".NS"].Close.reindex(span).ffill() for s in dict.fromkeys(syms) if s + ".NS" in frames}
+        cols = {s: c for s, c in cols.items() if not pd.isna(c.iloc[0])}
+        if cols:
+            p = pd.concat([c / c.iloc[0] for c in cols.values()], axis=1).mean(axis=1) - 1
+            out[d] = {"kind": kind, "syms": list(cols), "p": (p * 100).round(2).tolist()}
+    return {"days": [str(x.date()) for x in days], "nifty": nc[days].round(2).tolist(), "picks": out}
+
+
 def update_log(log, day, picks, today):
     """Add a day's top 5 once (a recorded day never changes) and drop days older than 365 days."""
     if day not in log:
@@ -717,6 +736,17 @@ def main():
         r["fund"] = [f["passed"], f["of"], f["ok"]]
     write_json(SITE_DATA / "longterm.json", {"build": build, **lt})
     write_json(SITE_DATA / "top5.json", {"build": build, "days": LOG_DAYS, "picks": top5})
+    since = bar_date - pd.Timedelta(days=LOG_DAYS)
+    day_picks = {}
+    for t in replay:
+        day_picks.setdefault(t[0], ("replay", []))[1].append(t[1])
+    for f in history_files():
+        rec = json.loads(f.read_text())
+        day_picks[rec["date"]] = ("recorded", [m["sym"] for m in rec["matches"]])
+    for d, entries in (json.loads(TOP5_LOG.read_text()) if TOP5_LOG.exists() else {}).items():
+        day_picks[d] = ("top5", [m["sym"] for m in entries])
+    cmp = compare_returns(day_picks, frames, nc, since) if nc is not None else {"days": [], "nifty": [], "picks": {}}
+    write_json(SITE_DATA / "compare.json", {"build": build, **cmp})
     # Written last: the page reads this first, then loads every data file of this one build together, so it
     # never mixes files from two runs, and an open page notices new builds and refreshes itself.
     write_json(SITE_DATA / "version.json", {

@@ -23,9 +23,10 @@ V = json.loads((SITE / "data/version.json").read_text(encoding="utf-8"))
 REPLAY = json.loads((SITE / "data/replay.json").read_text(encoding="utf-8"))
 LONG = json.loads((SITE / "data/longterm.json").read_text(encoding="utf-8"))
 TOP5 = json.loads((SITE / "data/top5.json").read_text(encoding="utf-8"))
+CMP = json.loads((SITE / "data/compare.json").read_text(encoding="utf-8"))
 THEMES = ["system", "light", "dark", "midnight", "ocean", "forest", "sunset", "graphite", "paper", "rose", "arctic", "contrast"]
 FONTS = ["system", "inter", "manrope", "grotesk", "plex", "nunito", "serif", "lexend", "atkinson", "mono"]
-TABS = ["today", "market", "long", "check", "track", "guide"]
+TABS = ["today", "market", "long", "check", "track", "compare", "guide"]
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -195,6 +196,17 @@ def run(page, label, mobile):
     page.wait_for_function("JSON.parse(localStorage.getItem('pickAmount')) === 20000")
     expect(page.locator("#r-kpis .kpi").nth(2).locator(".kpi-value")).not_to_have_text(before)
     no_sideways_scroll(page, f"{label} past picks")
+    # Returns vs Nifty: one option per pick day, the chart, and the combined return of the chosen day.
+    page.locator("#tab-compare").click()
+    expect(page.locator("#v-date option")).to_have_count(len(CMP["picks"]))
+    for d in [max(CMP["picks"]), min(CMP["picks"])]:
+        page.select_option("#v-date", d)
+        P = CMP["picks"][d]
+        expect(page.locator("#v-kpis .kpi")).to_have_count(4)
+        expect(page.locator("#v-kpis .kpi").first.locator(".kpi-value")).to_contain_text(f"{abs(P['p'][-1]):.2f}")
+        expect(page.locator("#v-note")).to_contain_text(P["syms"][0])
+        expect(page.locator("#v-chart canvas").first).to_be_visible()
+    no_sideways_scroll(page, f"{label} returns vs Nifty")
     page.locator("#tab-guide").click()
     check(page.locator("#g-status .kpi").count() == 7, "data status tiles")
     expect(page.locator("#g-status")).to_contain_text(re.compile(r"Verified|Partly verified|Unavailable"))

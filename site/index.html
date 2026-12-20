@@ -109,6 +109,7 @@
       <button role="tab" id="tab-long" aria-controls="long" aria-selected="false" tabindex="-1" data-tab="long"><svg class="ic" aria-hidden="true"><use href="#i-trend"/></svg><span class="full">Long term</span><span class="short">Long</span></button>
       <button role="tab" id="tab-check" aria-controls="check" aria-selected="false" tabindex="-1" data-tab="check"><svg class="ic" aria-hidden="true"><use href="#i-flask"/></svg><span class="full">Check a trade</span><span class="short">Simulate</span></button>
       <button role="tab" id="tab-track" aria-controls="track" aria-selected="false" tabindex="-1" data-tab="track"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span class="full">Past picks</span><span class="short">Past</span></button>
+      <button role="tab" id="tab-compare" aria-controls="compare" aria-selected="false" tabindex="-1" data-tab="compare"><svg class="ic" aria-hidden="true"><use href="#i-trend"/></svg><span class="full">Returns vs Nifty</span><span class="short">Returns</span></button>
       <button role="tab" id="tab-guide" aria-controls="guide" aria-selected="false" tabindex="-1" data-tab="guide"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg><span>Guide</span></button>
     </nav>
     <div class="side-watch">
@@ -380,6 +381,22 @@
       </div>
     </div>
     <p class="small muted" id="r-notes">Fair warnings about the replay: it uses today's Nifty 750 list, so companies that dropped out of the index are missing, which flatters it. It assumes you could buy at the close of the day the pick appeared, and costs beyond 0.25% are not modelled. Adding up every pick assumes money for all of them at once.</p>
+  </section>
+
+  <section id="compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+    <div class="card long-intro">
+      <p><b>Picks against Nifty 50.</b> Choose a day. The chart puts equal money into each stock picked that day at that day's closing price, holds all of them to the latest close, and plots the combined return for every trading day in between, next to the same money in Nifty 50. Stop losses and targets are ignored here, so this shows the plain buy-and-hold result. Educational information, not advice.</p>
+    </div>
+    <div class="lookup">
+      <label class="lookup-pick">Picks of <select id="v-date" aria-label="Pick date"></select></label>
+      <p class="small muted" id="v-note"></p>
+      <div class="kpis" id="v-kpis"></div>
+    </div>
+    <div class="card">
+      <p class="legend"><span><i style="background:var(--accent)"></i><b>Picks combined</b></span><span><i style="background:var(--muted)"></i><b>Nifty 50</b></span></p>
+      <div class="chart" id="v-chart"></div>
+    </div>
+    <p class="small muted">Days before the site went live show the setups the same fixed rules would have listed (replayed). Days before the daily top 5 started show every setup listed. Stock prices include dividends and Nifty 50 does not, which slightly favours the picks. Covers the last 365 days. Past results do not guarantee future returns.</p>
   </section>
 
   <section id="long" role="tabpanel" aria-labelledby="tab-long" hidden>
@@ -692,7 +709,7 @@
     </header>
     <dl class="keys">
       <dt><kbd>Ctrl</kbd> <kbd>K</kbd></dt><dd>Search stocks and actions</dd>
-      <dt><kbd>1</kbd> – <kbd>6</kbd></dt><dd>Switch sections</dd>
+      <dt><kbd>1</kbd> – <kbd>7</kbd></dt><dd>Switch sections</dd>
       <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Next / previous setup</dd>
       <dt><kbd>W</kbd></dt><dd>Add or remove the open setup from your watchlist</dd>
       <dt><kbd>V</kbd></dt><dd>Cards or table view</dd>

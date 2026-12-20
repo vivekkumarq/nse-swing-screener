@@ -54,9 +54,9 @@ const hexA = (hex, a) => {
 const load = (p) => fetch(p).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${p.split('?')[0]} (${r.status})`))));
 const OUTCOME = { target: 'Target', stop: 'Invalidated', time: 'Time exit', open: 'Open' };
 const PERIOD = { d1: '1 day', w1: '1 week', m1: '1 month', y1: '1 year' };
-const TABS = ['today', 'market', 'long', 'check', 'track', 'guide'];
-const TAB_NAME = { today: "Today's setups", market: 'Market', long: 'Long term', check: 'Check a trade', track: 'Past picks', guide: 'Guide' };
-const TAB_ICON = { today: 'today', market: 'market', long: 'trend', check: 'flask', track: 'check', guide: 'book' };
+const TABS = ['today', 'market', 'long', 'check', 'track', 'compare', 'guide'];
+const TAB_NAME = { today: "Today's setups", market: 'Market', long: 'Long term', check: 'Check a trade', track: 'Past picks', compare: 'Returns vs Nifty', guide: 'Guide' };
+const TAB_ICON = { today: 'today', market: 'market', long: 'trend', check: 'flask', track: 'check', compare: 'trend', guide: 'book' };
 const PAGE_BUILD = document.querySelector('meta[name="build"]')?.content || '__BUILD__';
 
 let S, M, T; // setups.json, market.json, track.json
@@ -554,6 +554,7 @@ const st = {
   market: { sort: prefs.period, dir: -1, sector: '', q: '', watch: false, all: false },
   track: { outcome: '', all: false, date: null, amount: Math.max(1000, +localStorage.getItem('pickAmount') || 10000) },
   long: { all: false },
+  compare: { date: null },
 };
 const TODAY_SORT = { sym: (m) => m.sym, pTarget: (m) => m.mc.pTarget, expR: (m) => m.mc.expR, avgR: (m) => m.bt.avgR, news: (m) => m.news?.items.length ?? 0 };
 
@@ -1251,6 +1252,42 @@ async function exportLog() {
     round2((1 - t.stop / t.entry) * 100), round2((t.target / t.entry - 1) * 100), t.fund, t.now, t.nowRet, word[t.outcome], t.outcome === 'open' ? '' : t.exit, t.how || ''])]);
 }
 
+/* ---------- returns vs Nifty: one day's picks held to today, next to Nifty 50 ---------- */
+const COMPARE_KIND = { top5: 'top 5', recorded: 'all setups', replay: 'replayed' };
+async function renderCompare() {
+  let C;
+  try { C = await loadExtra('compare'); } catch (e) { $('#v-kpis').innerHTML = `<p class="empty">The comparison could not be loaded (${esc(e.message)}).</p>`; return; }
+  const dates = Object.keys(C.picks).sort().reverse();
+  if (!dates.includes(st.compare.date)) st.compare.date = dates[0];
+  const d = st.compare.date, P = C.picks[d];
+  $('#v-date').innerHTML = dates.map((x) => `<option value="${x}"${x === d ? ' selected' : ''}>${fmtDay(x)} · ${COMPARE_KIND[C.picks[x].kind]} (${C.picks[x].syms.length})</option>`).join('');
+  if (!P) { $('#v-note').textContent = 'No picks recorded yet.'; $('#v-kpis').innerHTML = ''; $('#v-chart').closest('.card').hidden = true; return; }
+  const i0 = C.days.indexOf(d), days = C.days.slice(i0);
+  const nifty = C.nifty.slice(i0).map((v) => round2((v / C.nifty[i0] - 1) * 100));
+  const mine = P.p.at(-1), idx = nifty.at(-1), gap = mine - idx, amount = st.track.amount, total = amount * P.syms.length;
+  $('#v-note').innerHTML = `${P.kind === 'top5' ? `The daily top 5 had ${plural(P.syms.length, 'pick')}` : P.kind === 'recorded' ? `The site listed ${plural(P.syms.length, 'setup')} (before the top 5 existed)` : `The same rules would have shown ${plural(P.syms.length, 'setup')} (replayed, before the site went live)`} on ${fmtDay(d)}: ${P.syms.map(esc).join(', ')}.`;
+  $('#v-kpis').innerHTML = [
+    kpi('Picks combined', `<span class="${tone(mine)}">${pctPts(mine, 2)}</span>`, `${money((total * mine) / 100)} on ₹${inr(amount, 0)} in each`, '', 'today'),
+    kpi('Nifty 50', `<span class="${tone(idx)}">${pctPts(idx, 2)}</span>`, `${money((total * idx) / 100)} on the same ₹${inr(total, 0)}`, '', 'market'),
+    kpi(gap >= 0 ? 'Picks ahead by' : 'Picks behind by', `<span class="${tone(gap)}">${Math.abs(gap).toFixed(2)} pts</span>`, `percentage points, ${fmtDay(d)} to ${fmtDay(days.at(-1))}`, '', 'trend'),
+    kpi('Trading days', num(days.length - 1), days.length > 1 ? `ahead of Nifty 50 on ${num(P.p.filter((v, k) => k && v > nifty[k]).length)} of them` : 'picked on the latest day: the line starts tomorrow', '', 'clock'),
+  ].join('');
+  const el = $('#v-chart');
+  el.closest('.card').hidden = false;
+  draw(el, async () => {
+    const chart = await makeChart(el), LC = window.LightweightCharts;
+    chart.applyOptions({ localization: { priceFormatter: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%` } });
+    const line = (data, color, title) => {
+      const s = chart.addSeries(LC.LineSeries, { color, lineWidth: 2, title, priceLineVisible: false });
+      s.setData(days.map((t, k) => ({ time: t, value: data[k] })));
+      return s;
+    };
+    line(P.p, cssVar('--accent'), 'Picks').createPriceLine({ price: 0, color: cssVar('--muted'), lineWidth: 1, lineStyle: 2, axisLabelVisible: false });
+    line(nifty, cssVar('--muted'), 'Nifty 50');
+    chart.timeScale().fitContent();
+  });
+}
+
 /* ---------- long term: steady compounders, checked against what happened next ---------- */
 async function renderLong() {
   let L;
@@ -1453,6 +1490,7 @@ $('#pal-list').addEventListener('pointermove', (e) => {
 
 RENDER.track = renderTrack;
 RENDER.long = renderLong;
+RENDER.compare = renderCompare;
 RENDER.guide = renderGuide;
 
 /* ---------- watchlist ---------- */
@@ -1654,6 +1692,7 @@ $('#t-amount').addEventListener('change', (e) => {
 });
 $('#t-date').addEventListener('change', (e) => { st.track.date = e.target.value; renderLookup(); });
 $('#t-csv').addEventListener('click', exportLog);
+$('#v-date').addEventListener('change', (e) => { st.compare.date = e.target.value; renderCompare(); });
 $('#t-more').addEventListener('click', () => { st.track.all = !st.track.all; renderTrackTable(); });
 $('#l-more').addEventListener('click', () => { st.long.all = !st.long.all; loadExtra('longterm').then(renderLongTable); });
 
@@ -1681,7 +1720,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (drawerOpen && (k === 'j' || k === 'k' || k === 'ArrowDown' || k === 'ArrowUp')) stepDetail(k === 'j' || k === 'ArrowDown' ? 1 : -1);
   else if (drawerOpen && (k === 'w' || k === 'W') && detailSym) toggleWatch(detailSym);
-  else if (k >= '1' && k <= '6') showTab(TABS[+k - 1]);
+  else if (k >= '1' && k <= '7') showTab(TABS[+k - 1]);
   else if (k === '/') { const box = { today: $('#q-today'), market: $('#q-market'), check: field('c-sym') }[currentTab()]; box ? box.focus() : openPalette(); }
   else if (k === 't' || k === 'T') cycle('theme', THEME_ORDER);
   else if (k === 'f' || k === 'F') cycle('font', Object.keys(FONTS));

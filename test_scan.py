@@ -117,4 +117,15 @@ date, entry, exit_day, px, outcome, ret, nifty = picks[0]
 assert (date, entry, exit_day, outcome, nifty) == (str(days[5].date()), 105.0, str(days[7].date()), "target", None), picks
 assert px == 108.0 and ret == round(pct_return(1.5 - COST * 105 / 2, 105, 103) * 100, 2), picks
 
+# Return comparison: equal money in each pick from the pick day's close, Nifty 50 alongside.
+from scan import compare_returns
+up = pd.DataFrame({"Close": [100.0, 110, 121, 121]}, index=days[:4])
+down = pd.DataFrame({"Close": [50.0, 45, 40, 40]}, index=days[:4])
+cmp = compare_returns({str(days[0].date()): ("top5", ["UP", "DOWN", "GONE"]), str(days[1].date()): ("replay", ["UP", "UP"])},
+                      {"UP.NS": up, "DOWN.NS": down}, pd.Series([1000.0, 1010, 1020, 1030], index=days[:4]), days[0])
+a, b = cmp["picks"][str(days[0].date())], cmp["picks"][str(days[1].date())]
+assert a["syms"] == ["UP", "DOWN"] and a["p"] == [0.0, 0.0, 0.5, 0.5], a     # (+21% and -20%) / 2 on day 2
+assert b["syms"] == ["UP"] and b["p"] == [0.0, 10.0, 10.0], b                # starts on its own day, no double count
+assert len(cmp["days"]) == 4 and cmp["nifty"][-1] == 1030.0
+
 print("all checks passed")
